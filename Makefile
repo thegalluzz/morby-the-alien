@@ -7,7 +7,8 @@ EMCC = emcc
 # GCC Compiler flags
 CFLAGS = -O1 -Wall -std=c99 -Wno-missing-braces
 # EMCC Compiler flags
-WEB_FLAGS = -target=wasm32 -s USE_GLFW=3 -s ASYNCIFY -s TOTAL_STACK=64MB -s INITIAL_MEMORY=128MB -s ASSERTIONS -DPLATFORM_WEB
+WEB_FLAGS = -O2 -s USE_GLFW=3 -s ALLOW_MEMORY_GROWTH=1 -DPLATFORM_WEB --shell-file src/shell.html
+WEB_ASSETS = $(wildcard assets/*.png assets/*.bin)
 
 # Include and libraries paths
 INCLUDES = -I ./include/
@@ -15,16 +16,23 @@ LIBS = -L lib/win_64 -lraylib -lopengl32 -lgdi32 -lwinmm
 WEB_LIBS = -L ./lib/webassembly/ -lraylib
 
 # Source and output
-SRC = ./src/main.c
+SRC = ./src/main.c ./src/floodgate.c ./src/scene.c ./src/interface.c
 OUT = builds/windows/game.exe
 WEB_OUT = ./builds/web/game.html
 
 # Default rule
 all: windows web
 	
-windows:
+.PHONY: all windows web clean
+builds/windows builds/web:
+ifeq ($(OS),Windows_NT)
+	@mkdir "$(subst /,\,$@)"
+else
+	@mkdir -p "$@"
+endif
+windows: | builds/windows
 	$(GCC) $(SRC) -o $(OUT) $(CFLAGS) $(INCLUDES) $(LIBS)
-web:
-	$(EMCC) $(SRC) -o $(WEB_OUT) $(INCLUDES) $(WEB_LIBS) $(WEB_FLAGS)
+web: | builds/web
+	$(EMCC) $(SRC) -o $(WEB_OUT) $(INCLUDES) $(WEB_LIBS) $(WEB_FLAGS) $(foreach asset,$(WEB_ASSETS),--preload-file $(asset))
 clean:
-	rm -f $(OUT) $(WEB_OUT)
+	rm -f $(OUT) $(WEB_OUT) $(WEB_OUT:.html=.data) $(WEB_OUT:.html=.wasm) $(WEB_OUT:.html=.js)

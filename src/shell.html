@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Morby the Alien — Floodgate</title>
+  <link rel="icon" href="data:,">
+  <style>
+    body { margin:0; height:100dvh; display:grid; place-items:center; background:#0b0e0d; overflow:hidden }
+    canvas { width:min(100vw,177.778dvh); height:auto; touch-action:none; image-rendering:pixelated; outline:none; cursor:crosshair }
+  </style>
+</head>
+<body>
+  <canvas id="canvas" tabindex="0" aria-label="Morby the Alien: Floodgate"></canvas>
+  <script>var Module = {canvas: document.getElementById('canvas')};</script>
+  {{{ SCRIPT }}}
+</body>
+</html>
