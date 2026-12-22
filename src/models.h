@@ -62,11 +62,18 @@ typedef enum
     PORT_DOOR,
     STARBOARD_DOOR,
     HANGAR,
+    // cinema.bin
+    COCKPIT,
+    AQUEDUCT,
+    IMPELLER,
+    CRANE,
+    GRAB,
+    CITADEL,
+    ROYAL_BRIDGE,
     MESH_COUNT
 } ModelId;
 
 extern Mesh cast[MESH_COUNT];
-extern Texture2D scenery[STAGES];
 void loadCinema(void);
 void unloadCinema(void);
 void drawMovie(void);

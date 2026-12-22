@@ -1,19 +1,22 @@
 #include "models.h"
 
-// Keep the same pixel grid for gameplay, the film and its titles.
-enum
+// One 768 x 288 strip per layer, in tools/skies.py order.
+typedef enum
 {
-    ORBIT,
-    PIT,
-    CANOPY,
-    PLATES
-};
-static Texture2D plate[PLATES], bloom, noise, horizon, title;
+    DAWN,
+    LAVA,
+    VALLEY,
+    FALLS,
+    MESA,
+    WRECKAGE,
+    CALDERA
+} Sky;
+static Texture2D skies, bloom, noise, horizon, title;
 static Shader grade, flame;
 static int ageLocation;
 static RenderTexture2D film;
-static Material hull, station;
-static int basis, light, dockBasis, power;
+static Material hull, steel;
+static int basis, light, setBasis, power;
 static const Camera2D frame = {.zoom = 1};
 static Camera3D lens;
 static float clockTime;
@@ -37,10 +40,11 @@ static const char *fragment =
          "float k=dot(n,normalize(vec3(.63,.89,.28)));"
          "float rim=1.-abs(n.z);rim*=rim;"
          "float grit=dust(floor(p*4.))-.5;float wear=dust(floor(p*1.35))-.5;"
-         "vec3 paint=rgb*(1.+(.05+.21*detail)*grit+(.08+.10*detail)*wear);"
-         "vec3 c=paint*(vec3(.27,.4,.54)+vec3(1.13,.97,.74)*max(0.,k-.07));"
-         "c+=vec3(.99,.75,.44)*smoothstep(.77,1.,k)*.32;"
-         "c+=rim*(vec3(.13,.5,.74)+max(0.,k)*vec3(1.,.6,.19));"
+         "vec3 paint=rgb*(1.+(.05+.08*detail)*grit+(.08+.05*detail)*wear);"
+         "float band=floor(max(0.,k)*6.)/6.;"
+         "vec3 c=paint*(vec3(.26,.39,.53)+vec3(1.04,.93,.74)*band);"
+         "c+=vec3(.99,.75,.44)*smoothstep(.77,1.,k)*.23;"
+         "c+=rim*(vec3(.09,.4,.6)+max(0.,k)*vec3(.74,.52,.19));"
          "c+=vec3(.34,.75,.96)*max(0.,-n.x-.52)*.58;"
          "if(rgb.r>.96 && rgb.g<.85 || rgb.g>.94 && rgb.b>.83)c=max(c,rgb*1.29);"
          "if(rgb.r>.99 && rgb.g>.91 && rgb.b<.59)c=vec3(1.,.98,.65);"
@@ -51,7 +55,7 @@ static const char *fragment =
 
 // Painted steel, with independent circuits for the amber windows, red
 // navigation lights and the blue coils behind the blast doors.
-static const char *dockFragment =
+static const char *steelFragment =
     FRAG "varying vec3 rgb,norm,p;uniform vec3 power;"
          "void main(){vec3 n=normalize(norm);"
          "float k=max(0.,dot(n,vec3(-.57,.76,.31)));"
@@ -139,9 +143,7 @@ static Texture2D nightSide(void)
 
 void loadCinema(void)
 {
-    const char *paths[] = {"assets/orbit.png", "assets/pit.png", "assets/canopy.png"};
-    for (int i = 0; i < PLATES; i++)
-        plate[i] = LoadTexture(paths[i]);
+    skies = LoadTexture("assets/skies.png");
     Image img = GenImageGradientRadial(96, 96, 0, WHITE, Fade(WHITE, 0));
     bloom = LoadTextureFromImage(img);
     UnloadImage(img);
@@ -160,16 +162,15 @@ void loadCinema(void)
     hull.shader = LoadShaderFromMemory(vertex, fragment);
     basis = GetShaderLocation(hull.shader, "basis");
     light = GetShaderLocation(hull.shader, "light");
-    station = LoadMaterialDefault();
-    station.shader = LoadShaderFromMemory(vertex, dockFragment);
-    dockBasis = GetShaderLocation(station.shader, "basis");
-    power = GetShaderLocation(station.shader, "power");
+    steel = LoadMaterialDefault();
+    steel.shader = LoadShaderFromMemory(vertex, steelFragment);
+    setBasis = GetShaderLocation(steel.shader, "basis");
+    power = GetShaderLocation(steel.shader, "power");
 }
 
 void unloadCinema(void)
 {
-    for (int i = 0; i < PLATES; i++)
-        UnloadTexture(plate[i]);
+    UnloadTexture(skies);
     UnloadTexture(bloom);
     UnloadTexture(noise);
     UnloadTexture(horizon);
@@ -178,7 +179,7 @@ void unloadCinema(void)
     UnloadShader(flame);
     UnloadRenderTexture(film);
     UnloadMaterial(hull);
-    UnloadMaterial(station);
+    UnloadMaterial(steel);
 }
 
 typedef struct
@@ -248,10 +249,10 @@ static void wash(Color tint, float alpha)
         DrawRectangle(0, 0, WIDTH, HEIGHT, Fade(tint, unit(alpha)));
 }
 
-static void backdrop(Texture2D tex, float zoom, float x, float y, Color tint)
+static void sky(Sky layer, float x, float y)
 {
-    Rectangle src = {0, 0, tex.width, tex.height}, dst = {256 + x, 144 + y, WIDTH * zoom, HEIGHT * zoom};
-    DrawTexturePro(tex, src, dst, (Vector2){256 * zoom, 144 * zoom}, 0, tint);
+    Rectangle src = {roundf(limit(x, 0, skies.width - WIDTH)), layer * HEIGHT, WIDTH, HEIGHT};
+    DrawTextureRec(skies, src, (Vector2){0, roundf(y)}, WHITE);
 }
 
 static void glow(float x, float y, float w, float h, Color color, float a)
@@ -331,7 +332,38 @@ static Vector2 point(Matrix m, float x, float y, float z)
     return GetWorldToScreenEx(v, lens, WIDTH, HEIGHT);
 }
 
-static void craft(ModelId id, float x, float y, float size, float pitch, float yaw, float bank, float thrust)
+// Move a part in the set's coordinate system, then turn it around its local Z axis.
+static Matrix local(Matrix m, float x, float y, float z, float turn)
+{
+    m.m12 += x * m.m0 + y * m.m4 + z * m.m8;
+    m.m13 += x * m.m1 + y * m.m5 + z * m.m9;
+    m.m14 += x * m.m2 + y * m.m6 + z * m.m10;
+    Matrix t = m;
+    float c = cosf(turn), s = sinf(turn);
+    t.m0 = m.m0 * c + m.m4 * s;
+    t.m1 = m.m1 * c + m.m5 * s;
+    t.m2 = m.m2 * c + m.m6 * s;
+    t.m4 = m.m4 * c - m.m0 * s;
+    t.m5 = m.m5 * c - m.m1 * s;
+    t.m6 = m.m6 * c - m.m2 * s;
+    return t;
+}
+
+static void beginSet(float exposure, float windows, float beam)
+{
+    Vector3 lights = {exposure, windows, beam};
+    EndMode2D();
+    BeginMode3D(lens);
+    SetShaderValue(steel.shader, power, &lights, SHADER_UNIFORM_VEC3);
+}
+
+static void setPiece(ModelId id, Matrix m)
+{
+    SetShaderValueMatrix(steel.shader, setBasis, m);
+    DrawMesh(cast[id], steel, m);
+}
+
+static Matrix craft(ModelId id, float x, float y, float size, float pitch, float yaw, float bank, float thrust)
 {
     Matrix m = transform(x, y, 0, size, pitch, yaw, bank);
     int engines = id == POD ? 1 : 2;
@@ -356,6 +388,7 @@ static void craft(ModelId id, float x, float y, float size, float pitch, float y
     beginCast(.97f, 0, 0);
     render(id, m);
     endCast();
+    return m;
 }
 
 static void plume(float x, float y, float width, float age, float angle)
@@ -387,12 +420,13 @@ static void detonate(float x, float y, float radius, float age)
 
 static void fragments(float x, float y, float age, float size)
 {
+    float opacity = ease(age * 5);
     for (int i = 0; i < 74; i++)
     {
         float a = i * 2.4f, r = (20 + i % 19 * 8) * age * size;
         float px = x + cosf(a) * r, py = y + sinf(a) * r + age * age * 25 * size;
         DrawRectanglePro((Rectangle){px, py, (2 + i % 7) * size, (1 + i % 4) * size}, (Vector2){0},
-                         i + age * (i % 9) * 70, i % 4 ? black : ORANGE);
+                         i + age * (i % 9) * 70, Fade(i % 4 ? black : ORANGE, opacity));
     }
 }
 
@@ -422,7 +456,7 @@ static void pilot(float x, float y, float size, float tilt, float alarm, bool ar
     {
         float raise = ease((clockTime - 24.2f) / 1.2f);
         piece(ARM, x - 4 * k, y + 11 * k, 8 * k, k, 1.3f, -.1f, 0);
-        piece(ARC, x + 2 * k, y + (10 - 4 * raise) * k, 10 * k, k, -.59f + .83f * raise, -.14f, 0);
+        piece(ARC, x + 2 * k, y + (10 - 4 * raise) * k, 10 * k, k, -.59f + .73f * raise, -.14f, 0);
     }
     endCast();
     Vector2 eye = point(head, 7, 7, 7);
@@ -477,32 +511,131 @@ static void speedLines(float t, float angle)
     }
 }
 
+static void orbit(Sky layer, float travel, float rise)
+{
+    sky(layer, travel, rise);
+    // The sun grazes the limb of the planet, which curves away to the left.
+    float x = 553 - travel, y = 93 + rise;
+    Color tint = layer == LAVA ? ORANGE : (Color){255, 202, 111, 255};
+    glow(x, y, 169, 90, tint, .58f);
+    glow(x, y, 191, 8, tint, .75f);
+    glow(x, y, 39, 36, CREAM, .86f);
+    DrawCircle(x, y, 5, CREAM);
+}
+
+static void cockpit(float t, bool royal, bool hit, float alarm, float jolt)
+{
+    if (hit)
+        sky(VALLEY, t * 90, jolt - t * 12);
+    else
+        orbit(royal ? LAVA : DAWN, 74 + 11 * t, 3 * sinf(t));
+    wash(black, .32f);
+    Matrix cabin = transform(260 - 3 * t, 144 + jolt, -186, 1.27f + t * .009f, -.024f + .012f * t,
+                             -.062f + .018f * t, .03f);
+    beginSet(.83f, 2, royal ? 0 : .58f);
+    setPiece(royal ? ROYAL_BRIDGE : COCKPIT, cabin);
+    endCast();
+    if (royal)
+    {
+        glow(54, 100, 158, 158, ORANGE, .22f);
+        return;
+    }
+    for (int i = -1; i <= 1; i += 2)
+    {
+        Vector2 v = point(cabin, 237 * i, 73, 11);
+        glow(v.x, v.y, 133, 90, RED, .2f + alarm);
+    }
+}
+
+static void warning(float t, bool hit, float pulse)
+{
+    DrawRectangle(322, 85, 152, 100, Fade(black, .9f));
+    reticle(398, 135, 76, 50, ORANGE);
+    label(hit ? "ENGINE HIT" : "LOCK ON", 398, 98, 2, CREAM, true);
+    if (hit)
+    {
+        label("THRUST", 342, 127, 1, AMBER, false);
+        label("FAIL", 430, 127, 1, ORANGE, false);
+        for (int i = 0; i < 16; i++)
+            DrawRectangle(342 + 7 * i, 141, 5, 14, i < 14 - 15 * ease(t) ? ORANGE : MAROON);
+    }
+    else
+    {
+        DrawLine(338, 147, 458, 147, Fade(ORANGE, .46f));
+        DrawCircleLines(419, 147, 24, Fade(ORANGE, .62f));
+        DrawCircleLines(419, 147, 13, Fade(ORANGE, .62f));
+        DrawTriangle((Vector2){416, 142}, (Vector2){416, 152}, (Vector2){426, 147}, MINT);
+        for (int i = -1; i <= 1; i += 2)
+        {
+            float x = 342 + 27 * t + 5 * i, y = 147 + i * (17 - 4 * t);
+            DrawRectangle(x - 9, y, 11, 1, RED);
+            DrawPoly((Vector2){x, y}, 4, 4, 0, ORANGE);
+            glow(x, y, 33, 25, RED, 1);
+        }
+    }
+    glow(398, 104, 187, 98, RED, .36f + pulse * .53f);
+}
+
+// Keep the motor blades and the hanging service cables attached to the
+// bridge as the camera passes the two towers.
+static void floodplain(float travel, float rise, float size)
+{
+    sky(VALLEY, 65 + 84 * travel, rise * .49f);
+    sky(FALLS, 248 * travel, rise);
+    Matrix dam = transform(256 + (.5f - travel) * 594, 214 + 2 * rise, -220, 1.35f * size, 0,
+                           .34f - travel * .57f, -.06f);
+    beginSet(.93f, 1, 0);
+    setPiece(AQUEDUCT, dam);
+    for (int s = -1; s <= 1; s += 2)
+        setPiece(IMPELLER, local(dam, 175 * s, 32, 34, s * clockTime * 2.45f));
+    endCast();
+    for (int j = 0; j < 2; j++)
+    {
+        Vector2 from = point(dam, -147, 97, -8);
+        for (int i = 1; i <= 24; i++)
+        {
+            float u = i / 24.f;
+            Vector2 to = point(dam, -147 + 294 * u, 97 - (123 + 65 * j) * u * (1 - u), -8);
+            DrawLineV(from, to, Fade(black, .63f));
+            from = to;
+        }
+    }
+}
+
 static void chase(float t)
 {
     float u = t / 3.2f;
-    backdrop(plate[CANOPY], 1.45f, 89 - 180 * u, 25, WHITE);
+    floodplain(u, 21, .71f);
     speedLines(t, -.06f);
-    craft(INTERCEPTOR, 16 + 130 * u, 77 + 21 * u, .46f + .47f * u, .03f, -.29f, .42f + .18f * u, 1.45f);
-    craft(INTERCEPTOR, -60 + 190 * u, 165 - 23 * u, .82f + .39f * u, -.10f, -.12f, -.41f, 1);
+    Matrix high = craft(INTERCEPTOR, 16 + 130 * u, 77 + 21 * u, .46f + .47f * u,
+                        .03f, -.29f, .42f + .18f * u, 1.45f);
+    Matrix low = craft(INTERCEPTOR, -60 + 190 * u, 165 - 23 * u, .82f + .39f * u,
+                       -.10f, -.12f, -.41f, 1);
     float x = 333 + 19 * sinf(t * 3), y = 142 + 32 * sinf(t * 2.35f);
-    craft(KESTREL, x, y, 1.8f - .42f * u, .06f * sinf(6 * t), .41f, .53f * cosf(t * 3), 1.25f);
+    Matrix ship = craft(KESTREL, x, y, 1.8f - .42f * u, .06f * sinf(6 * t), .41f, .53f * cosf(t * 3), 1.25f);
+    Vector2 engine = point(ship, -48, 1, 9);
     for (int i = 0; i < 4; i++)
     {
-        float p = (t - .55f * i - .96f) * 3;
-        if (p < 0 || p > 1.8f)
+        // The last bolt reaches the exposed engine on the explosion cue.
+        float p = (t - .55f * i - .96f) / .30f;
+        if (p < 0 || p > (i == 3 ? 1 : 2.4f))
             continue;
-        float sy = i % 2 ? 152 : 89, ex = 88 + (x - 155) * p, ey = sy + (y - sy + (3 - i) * 18) * p;
-        DrawLineEx((Vector2){ex - 32, ey - 4}, (Vector2){ex, ey}, 4, RED);
-        DrawLineEx((Vector2){ex - 32, ey - 4}, (Vector2){ex, ey}, 1.6f, CREAM);
-        glow(ex, ey, 63, 29, RED, 1);
+        Vector2 a = point(i % 2 ? low : high, 26, 7, 32);
+        float dx = engine.x - a.x;
+        float dy = engine.y - a.y + (i == 3 ? 0 : i % 2 ? 51 : -49);
+        Vector2 tip = {a.x + dx * p, a.y + dy * p};
+        Vector2 tail = {tip.x - dx * .18f, tip.y - dy * .18f};
+        DrawLineEx(tail, tip, 4, RED);
+        DrawLineEx(tail, tip, 1.6f, CREAM);
+        glow(tip.x, tip.y, 63, 29, RED, 1);
     }
-    detonate(x - 60, y, 57, t - 2.91f);
+    detonate(engine.x, engine.y, 57, t - 2.91f);
 }
 
 static void descent(float t)
 {
     float u = t / 3.6f;
-    backdrop(plate[CANOPY], 1.65f, 155 - 310 * u, 82 - 166 * u, WHITE);
+    floodplain(.13f + u * .78f, 30 - 64 * u, .61f + .56f * u);
     speedLines(t, .43f);
     float x = 161 + 257 * u, y = 58 + 147 * u * u;
     for (int i = 15; i >= 0; i--)
@@ -527,7 +660,8 @@ static void descent(float t)
 
 static void wreck(float t)
 {
-    backdrop(scenery[FLOODGATE], 1.26f, -50 + t * 7, -24, (Color){167, 185, 173, 255});
+    floodplain(.51f + t * .014f, -10, 1.18f);
+    wash((Color){12, 31, 33, 255}, .29f);
     float x = 319 - 5 * t;
     DrawRectangleGradientV(0, 149, 512, 100, BLANK, black);
     for (int i = 0; i < 8; i++)
@@ -560,8 +694,7 @@ static void opening(float t)
     if (t < 4)
     {
         float u = t / 4;
-        backdrop(plate[ORBIT], 1.06f + .07f * u, -14 * u, 3, WHITE);
-        glow(433 - 23 * u, 65, 161, 87, AMBER, .51f);
+        orbit(DAWN, 82 + 71 * u, 15 - 29 * u);
         camera(415 + 144 * u);
         craft(KESTREL, -76 + 481 * u, 190 - 78 * u, 2.1f - 1.64f * u, .17f, .68f - .6f * u, .55f - .74f * u,
               1.31f);
@@ -570,7 +703,7 @@ static void opening(float t)
     else if (t < 8.5f)
     {
         float u = (t - 4) / 4.5f;
-        backdrop(plate[PIT], 1.06f + .08f * u, 0, 0, WHITE);
+        cockpit(t - 4, false, false, 0, 0);
         pilot(178 - 8 * u, 180 + 2 * sinf(t * 4), 7.3f + u, -.12f, 0, false);
         if (t > 4.14f)
             transmission(t - 4.14f, false);
@@ -579,14 +712,11 @@ static void opening(float t)
     {
         bool hit = t > 13;
         float u = hit ? t - 13.6f : t - 8.5f;
-        float pulse = .35f + .42f * sinf(u * 9);
+        float pulse = .35f + .35f * sinf(u * 9);
         float j = hit ? shake(7 * (1 - unit(u))) : 0;
-        backdrop(plate[PIT], 1.46f, 23, j, WHITE);
-        pilot(154 - u * 12, 232 + j, 13.8f + u * .88f, -.16f + .28f * ease(u * 2), pulse, false);
-        DrawRectangle(335, 114, 138, 40, Fade(black, .81f));
-        glow(412, 95, 223, 191, RED, .48f + pulse);
-        reticle(404, 134, 69, 20, ORANGE);
-        label(hit ? "ENGINE HIT" : "MISSILE", 404, 128, 2, CREAM, true);
+        cockpit(u, false, hit, pulse, j);
+        pilot(164 - u * 10, 225 + j, 12.6f + u * .67f, -.16f + .28f * ease(u * 2), pulse, false);
+        warning(u, hit, pulse);
         if (hit)
         {
             sparks(u, 57);
@@ -602,15 +732,19 @@ static void opening(float t)
     else
     {
         float u = t - 24.3f;
-        backdrop(scenery[FLOODGATE], 1.44f, -49 + u * 7, -26, (Color){171, 202, 183, 255});
+        floodplain(.64f - u * .02f, -21, 1.17f);
+        wash((Color){12, 31, 33, 255}, .44f);
         DrawRectangleGradientV(0, 138, 512, 150, BLANK, black);
         pilot(160 + 7 * u, 161, 6.9f - .49f * u, -.25f + .26f * ease(u), 0, true);
         sparks(t, 55);
         if (u > 1.3f)
         {
-            label("MISSION  01", 371, 86, 1, MINT, true);
-            label("FLOODGATE", 371, 102, 3, AMBER, true);
-            DrawRectangle(296, 131, 150 * ease(u - 1.3f), 1, CREAM);
+            DrawRectangle(276, 57, 198, 78, Fade(black, .69f));
+            label("MISSION  01", 375, 66, 1, MINT, true);
+            label("FLOODGATE", 375, 82, 3, AMBER, true);
+            DrawRectangle(300, 111, 150 * ease(u - 1.3f), 1, CREAM);
+            if (u > 1.7f)
+                label("RECOVER ALL THREE SHIP PARTS", 375, 120, 1, CREAM, true);
         }
     }
 }
@@ -638,33 +772,12 @@ static void darkOrbit(float t)
     }
 }
 
-static void beginStation(float exposure, float windows, float beam)
-{
-    Vector3 lights = {exposure, windows, beam};
-    EndMode2D();
-    BeginMode3D(lens);
-    SetShaderValue(station.shader, power, &lights, SHADER_UNIFORM_VEC3);
-}
-
-static void stationPart(ModelId id, Matrix m)
-{
-    SetShaderValueMatrix(station.shader, dockBasis, m);
-    DrawMesh(cast[id], station, m);
-}
-
 static Vector2 carrier(Matrix m, float exposure, float windows, float doors, float beam)
 {
-    beginStation(exposure, windows, beam);
-    for (int i = 0; i < 3; i++)
-    {
-        // Slide the doors along the ship's own X axis as the camera banks.
-        Matrix part = m;
-        float x = i == 0 ? 0 : (i == 1 ? -1 : 1) * 35 * doors;
-        part.m12 += x * m.m0;
-        part.m13 += x * m.m1;
-        part.m14 += x * m.m2;
-        stationPart(PRISON + i, part);
-    }
+    beginSet(exposure, windows, beam);
+    setPiece(PRISON, m);
+    setPiece(PORT_DOOR, local(m, -35 * doors, 0, 0, 0));
+    setPiece(STARBOARD_DOOR, local(m, 35 * doors, 0, 0, 0));
     endCast();
     return point(m, 0, -32, 0);
 }
@@ -718,11 +831,12 @@ static void docking(float u)
 static void hangar(float t, bool escape)
 {
     darkOrbit(t);
+    DrawRectangle(0, 237, WIDTH, HEIGHT - 237, black);
     float x = escape ? 365 - 112 * t : 276 - 11 * t;
     Matrix m = transform(x, 144, -235, 1.34f, 0, .083f - .019f * t, 0);
     float alarm = .5f + .5f * sinf(t * (escape ? 13 : 6));
-    beginStation(.64f + .12f * alarm, 1, .61f);
-    stationPart(HANGAR, m);
+    beginSet(.64f + .12f * alarm, 1, .61f);
+    setPiece(HANGAR, m);
     endCast();
     for (int i = -1; i < 2; i++)
     {
@@ -735,7 +849,7 @@ static void tractor(float t)
 {
     if (t < 2.8f)
     {
-        backdrop(plate[CANOPY], 1.3f, -t * 22, -36 + 26 * t, WHITE);
+        floodplain(.46f + t * .115f, -29 + 21 * t, 1.08f - .16f * t);
         craft(KESTREL, 113 + 43 * t * t, 235 - 27 * t * t, 1.65f - .22f * t, .42f + .18f * t, .15f, .23f * t,
               1.3f);
     }
@@ -768,6 +882,26 @@ static void tractor(float t)
         piece(WATCHER, 281 - 17 * u, 101 + 11 * sinf(2 * u), 111, 1.45f, .13f, .24f, 0);
         endCast();
         wash(ice, 1 - u * 3);
+    }
+}
+
+static void salvage(float travel, float rise)
+{
+    sky(MESA, 49 + 66 * travel, rise * .57f);
+    sky(WRECKAGE, 8 + 154 * travel, rise);
+    Matrix tower = transform(668 - 262 * travel, 267 + rise * 2, -218, 1.35f, 0, -.26f + travel * .37f, 0);
+    beginSet(.91f, 1, 0);
+    setPiece(CRANE, tower);
+    Matrix pulley = local(tower, -122, 158, 0, .13f * sinf(2 * clockTime));
+    setPiece(GRAB, local(pulley, 0, -110, 0, 0));
+    endCast();
+
+    // Sand blowing across the nearer wrecks.
+    for (int i = 0; i < 63; i++)
+    {
+        int x = 533 - (int)(i * 197 + clockTime * (45 + i % 8 * 13)) % 561;
+        int y = 199 + 38 * sinf(i * 3.4f) + 6 * sinf(i + clockTime * 2);
+        DrawRectangle(x, y, 2 + i % 17, 1, Fade(CREAM, .36f));
     }
 }
 
@@ -814,25 +948,46 @@ static void meltdown(float t)
     else
     {
         float u = t - 7.35f;
-        backdrop(scenery[BONEYARD], 1.37f, 75 - 46 * u, 39 - 21 * u, WHITE);
-        float x = 48 + 125 * u, y = 47 + 31 * u + 10 * u * u;
-        if (u < 2)
+        salvage(.1f + .12f * u, 25 - 13 * u);
+        float x = 48 + 135 * u, y = 47 + 44 * u + 20 * u * u;
+        if (u < 1.93f)
         {
             speedLines(u, .46f);
             craft(POD, x, y, 1.23f - .42f * u, -.61f, -.27f, 4 * u, .61f);
             glow(x, y, 93, 76, ORANGE, .87f);
         }
-        detonate(296, 149, 59, u - 1.84f);
+        detonate(296, 196, 59, u - 1.84f);
+        if (u > 1.84f)
+            fragments(296, 196, u - 1.84f, .73f);
         sparks(u, 33);
         wash(black, 1 - u * 2);
     }
+}
+
+static Matrix citadel(float travel, float size, float tremor)
+{
+    sky(CALDERA, 91 + travel * 73, tremor);
+    Matrix keep = transform(628 - 409 * travel, 203 + tremor, -265, size * 1.42f, 0, -.51f + travel * .61f,
+                            -.08f);
+    beginSet(.86f, 1, 0);
+    setPiece(CITADEL, keep);
+    endCast();
+    for (int s = -1; s <= 1; s += 2)
+    {
+        Vector2 v = point(keep, s * 94, -42, 12);
+        glow(v.x, v.y, 118, 110, ORANGE, .41f + .13f * sinf(13 * clockTime + s));
+        v = point(keep, s * 61, 0, 39);
+        glow(v.x, v.y, 81, 102, RED, .28f);
+    }
+    return keep;
 }
 
 static void logbook(float t)
 {
     if (t < 3)
     {
-        backdrop(scenery[BONEYARD], 1.3f, -17 * t, 24, WHITE);
+        salvage(.24f + .06f * t, -5);
+        wash((Color){33, 17, 26, 255}, .37f);
         pilot(141, 185, 7 + t * .4f, -.18f, 0, false);
         DrawRectangle(265, 65, 215, 132, Fade(black, .91f));
         reticle(372, 131, 107, 66, MINT);
@@ -847,13 +1002,13 @@ static void logbook(float t)
     else if (t < 5.6f)
     {
         float u = t - 3;
-        backdrop(scenery[BONEYARD], 1.29f, 62 - 46 * u, 16, WHITE);
+        salvage(.1f + .35f * u, -9 + u * 11);
         craft(SMUGGLER, 84 + 69 * u * u, 189 - 38 * u, 1.6f - .33f * u, .19f, .42f, .33f, 1.8f);
     }
     else
     {
         float u = t - 5.6f;
-        backdrop(scenery[INFERNO], 1.24f + .16f * u, -56 * u, 25, WHITE);
+        citadel(.11f + .21f * u, .7f + .145f * u, 0);
         craft(SMUGGLER, 33 + 143 * u, 94 + 22 * u, 1.29f - .4f * u, -.17f, .83f, .34f, .83f);
         sparks(u, 92);
         wash(black, 1 - u * 3);
@@ -864,29 +1019,36 @@ static void victory(float t)
 {
     if (t < 4.2f)
     {
-        backdrop(scenery[INFERNO], 1.24f, 35 - t * 19, shake(3), WHITE);
+        Matrix keep = citadel(.38f + .179f * t, 1.14f - .091f * t, shake(3));
+        static const Vector2 hits[] = {{-145, 41}, {0, 19}, {63, 105}, {166, 25}, {-62, 66},
+                                       {107, -8}, {-115, 32}, {0, 61}, {-58, -7}};
         for (int i = 0; i < 9; i++)
-            detonate(78 + (i * 143) % 377, 76 + i * 31 % 117, 84, t - .33f * i);
-        fragments(370, 120, t, 1.6f);
+        {
+            Vector2 v = point(keep, hits[i].x, hits[i].y, 25);
+            detonate(v.x, v.y, i % 3 ? 40 : 60, t - .33f * i);
+        }
+        Vector2 door = point(keep, 0, 19, 42);
+        if (t > .33f)
+            fragments(door.x, door.y, t - .33f, 1.1f);
         craft(ROYAL, 130 + 28 * t * t, 208 - 10 * t * t, 1.32f + .14f * t, .16f * t, -.31f, .31f * t, 1.54f);
         sparks(t, 115);
     }
     else if (t < 6)
     {
         float u = t - 4.2f;
-        backdrop(plate[ORBIT], 1.18f, -15 * u, 0, (Color){255, 163, 124, 255});
+        orbit(LAVA, 75 + 41 * u, -25 + 29 * u);
         craft(ROYAL, 45 + 136 * u, 188 - 34 * u, 2.3f - .71f * u, .13f, .42f, .69f - .5f * u, 1.42f);
     }
     else if (t < 9.6f)
     {
-        backdrop(plate[PIT], 1.17f, 21, 0, (Color){255, 193, 142, 255});
+        cockpit(t - 6, true, false, 0, 0);
         pilot(170, 186, 7.8f, -.1f + .12f * ease(t - 7), 0, false);
         transmission(t - 6, true);
     }
     else
     {
         float u = t - 9.6f;
-        backdrop(plate[ORBIT], 1.09f, -8 * u, 0, WHITE);
+        orbit(LAVA, 90 + 11 * u, 4 + 8 * u);
         craft(ROYAL, 98 + 201 * ease(u / 2) + 45 * u * u, 166 - 21 * u * u, 1.66f - .67f * u, .19f, .71f,
               .49f, 1.65f);
         glow(432, 62, 220, 74, CREAM, u - 1.05f);
@@ -971,15 +1133,20 @@ void drawMovie(void)
     }
     else if (game.mode == CLEARED)
     {
-        backdrop(scenery[game.stage + 1], 1, 0, 0, WHITE);
+        if (game.stage == FLOODGATE)
+            hangar(0, false);
+        else if (game.stage == STARBASE)
+            salvage(.19f, 0);
+        else
+            citadel(.66f, 1.24f, 0);
         wash(black, .21f);
-        pilot(81, 231, 4.82f, .01f, 0, true);
+        pilot(81, 244, 4.82f, .01f, 0, false);
         beginCast(1.15f, 0, 0);
         if (game.stage == FLOODGATE)
         {
-            piece(MECH, 421, 231, 0, 1.94f, 0, -.26f, 0);
-            piece(FIST, 356, 230, 41, 1.95f, -.15f, -.16f, 0);
-            piece(FIST, 471, 230, 41, 1.95f, .12f, -.16f, 0);
+            piece(MECH, 421, 238, 0, 1.94f, 0, -.26f, 0);
+            piece(FIST, 356, 237, 41, 1.95f, -.15f, -.16f, 0);
+            piece(FIST, 471, 237, 41, 1.95f, .12f, -.16f, 0);
         }
         else if (game.stage == STARBASE)
         {
@@ -988,12 +1155,12 @@ void drawMovie(void)
             piece(CANNON, 363, 219, 44, 1.8f, .16f, -.1f, 0);
         }
         else
-            piece(VARK, 425, 258, 0, 2.98f, 0, -.4f, 0);
+            piece(VARK, 425, 267, 0, 2.98f, 0, -.4f, 0);
         endCast();
     }
     else if (game.mode == ESCAPED)
     {
-        backdrop(plate[ORBIT], 1, 0, 0, WHITE);
+        orbit(LAVA, 97, 0);
         craft(ROYAL, 313, 209, 1.35f, .2f, .45f, .34f, 1.73f);
     }
     else if (game.mode == INTRO)

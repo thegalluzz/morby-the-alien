@@ -3,8 +3,7 @@
 #include <string.h>
 
 Mesh cast[MESH_COUNT];
-Texture2D scenery[STAGES];
-static Texture2D lock;
+static Texture2D scenery[STAGES], lock;
 static RenderTexture2D actors, canvas;
 static Material paint;
 static int origin, scale, rotation, effect, shadow;
@@ -81,7 +80,8 @@ void loadScene(void)
 {
     loadCast("assets/cast.bin", SCOUT, GATOR);
     loadCast("assets/campaign.bin", GATOR, PRISON);
-    loadCast("assets/starbase.bin", PRISON, MESH_COUNT);
+    loadCast("assets/starbase.bin", PRISON, COCKPIT);
+    loadCast("assets/cinema.bin", COCKPIT, MESH_COUNT);
     int bytes = 0;
     font = LoadFileData("assets/font.bin", &bytes);
     if (bytes != 128 * 7)
