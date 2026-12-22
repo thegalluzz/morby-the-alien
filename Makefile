@@ -23,7 +23,7 @@ WEB_OUT = ./builds/web/game.html
 # Default rule
 all: windows web
 	
-.PHONY: all windows web clean
+.PHONY: all windows web check clean
 builds/windows builds/web:
 ifeq ($(OS),Windows_NT)
 	@mkdir "$(subst /,\,$@)"
@@ -32,7 +32,10 @@ else
 endif
 windows: | builds/windows
 	$(GCC) $(SRC) -o $(OUT) $(CFLAGS) $(INCLUDES) $(LIBS)
+check: | builds/windows
+	$(GCC) tests/campaign.c $(filter-out ./src/main.c,$(SRC)) -o builds/windows/check.exe $(CFLAGS) $(INCLUDES) -Isrc $(LIBS)
+	builds/windows/check.exe
 web: | builds/web
 	$(EMCC) $(SRC) -o $(WEB_OUT) $(INCLUDES) $(WEB_LIBS) $(WEB_FLAGS) $(foreach asset,$(WEB_ASSETS),--preload-file $(asset))
 clean:
-	rm -f $(OUT) $(WEB_OUT) $(WEB_OUT:.html=.data) $(WEB_OUT:.html=.wasm) $(WEB_OUT:.html=.js)
+	rm -f $(OUT) builds/windows/check.exe $(WEB_OUT) $(WEB_OUT:.html=.data) $(WEB_OUT:.html=.wasm) $(WEB_OUT:.html=.js)
