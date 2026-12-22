@@ -3,10 +3,7 @@
 #include <stdio.h>
 
 // Exercise the real simulation and movie clock without a window or audio device.
-Settings settings;
-void applyVolume(void) {}
-void cue(Cue sound) { (void)sound; }
-void stopMovieAudio(void) {}
+Settings settings = {.volume = DEFAULT_VOLUME};
 
 static const float step = 1.f / 120;
 static void waitUntil(Mode mode, int seconds)

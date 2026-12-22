@@ -100,8 +100,44 @@ typedef enum
     ALARM,
     ENGINE,
     CHIME,
-    HUNT,
     SIREN,
+    FLYBY,
+    TRACTOR,
+    IMPACT,
+    RICOCHET,
+    HURT,
+    THROW,
+    LAND,
+    FOOT,
+    BREAK,
+    BARK,
+    SERVO_DASH,
+    RIFLE,
+    ZAP,
+    CANNON_FIRE,
+    LOCK_ON,
+    VENT,
+    WELD,
+    RELAY_DOWN,
+    BOSS_CALL,
+    SONAR,
+    SHUTTER,
+    CHIRP,
+    RAPIDS,
+    TURBINE,
+    WIND,
+    EMBERS,
+    KICK,
+    SNARE,
+    HAT,
+    TOM,
+    BASS,
+    KEYS,
+    STRINGS,
+    BRASS,
+    PLUCK,
+    GUITAR,
+    REED,
     SOUND_COUNT
 } Cue;
 typedef struct
@@ -147,7 +183,7 @@ typedef struct
 {
     Mode mode, beforePause;
     Stage stage;
-    bool waitingForAudio;
+    bool waitingForAudio, deployAfterIntro;
     int entryScore, relays;
     float time, scene, remaining, cam, shake, notice;
     const char *message;
@@ -176,7 +212,7 @@ static inline bool hostile(ShotKind kind) { return kind == HOT || kind == SHELL;
 typedef struct
 {
     int volume;
-    bool muted, screenShake;
+    bool muted, screenShake, musicOff;
 } Settings;
 extern Settings settings;
 extern bool touch;
@@ -185,6 +221,7 @@ extern const char *partNames[3];
 static inline float limit(float n, float lo, float hi) { return fminf(hi, fmaxf(lo, n)); }
 static inline int collected(void) { return game.parts[0].taken + game.parts[1].taken + game.parts[2].taken; }
 void resetGame(Mode mode);
+void beginIntro(bool deploy);
 void startStage(Stage stage, int score);
 void finishMovie(void);
 void updateMovie(float dt);
@@ -199,7 +236,10 @@ void tick(Input input, float dt);
 Pose pose(Pilot p);
 float objective(void);
 void cue(Cue sound);
-void stopMovieAudio(void);
+void cueAt(Cue sound, float x);
+void loadAudio(void);
+void updateAudio(void);
+void unloadAudio(void);
 void loadScene(void);
 void unloadScene(void);
 void drawScene(void);

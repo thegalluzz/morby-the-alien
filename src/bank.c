@@ -1,0 +1,199 @@
+#include "audio.h"
+
+// Render the instruments and effects once. All subsequent pitch changes are
+// sample playback, including the variation between successive shots.
+static const float duration[SOUND_COUNT] = {
+    [BLIP] = .12f,       [JUMP] = .23f,      [SHOT] = .21f,        [HIT] = .21f,
+    [BOOM] = .93f,       [ALARM] = .42f,     [ENGINE] = 2.95f,     [CHIME] = .81f,
+    [SIREN] = 1.62f,     [FLYBY] = 2.07f,    [TRACTOR] = 3.38f,   [IMPACT] = 2.12f,
+    [RICOCHET] = .17f,   [HURT] = .44f,      [THROW] = .32f,       [LAND] = .2f,
+    [FOOT] = .11f,       [BREAK] = .32f,     [BARK] = .39f,        [SERVO_DASH] = .44f,
+    [RIFLE] = .29f,      [ZAP] = .29f,       [CANNON_FIRE] = .48f, [LOCK_ON] = .54f,
+    [VENT] = .84f,       [WELD] = .59f,      [RELAY_DOWN] = .95f,  [BOSS_CALL] = 1.41f,
+    [SONAR] = 1.1f,      [SHUTTER] = .29f,   [CHIRP] = .65f,       [RAPIDS] = 4,
+    [TURBINE] = 4,       [WIND] = 4,         [EMBERS] = 4,         [KICK] = .4f,
+    [SNARE] = .25f,      [HAT] = .15f,       [TOM] = .4f,          [BASS] = 1.28f,
+    [KEYS] = 1.8f,       [STRINGS] = 3.1f,   [BRASS] = 1.6f,       [PLUCK] = 1.3f,
+    [GUITAR] = .97f,     [REED] = 1.72f
+};
+
+static float wave(float cycles) { return sinf(2 * PI * cycles); }
+static float rise(float t, float speed) { return 1 - expf(-speed * t); }
+static float bell(float t, float hz)
+{
+    if (t < 0)
+        return 0;
+    return (wave(t * hz) + .43f * wave(t * hz * 2.01f) * expf(-8 * t)) * expf(-5.4f * t);
+}
+
+// Three simultaneous noise bands: a sharp transient, a midrange rasp and a
+// rumble. Keep the seed local so sound has no effect on simulation randomness.
+typedef struct
+{
+    unsigned seed;
+    float low, mid, high;
+} Noise;
+static float synth(Cue id, float t, float u, Noise *n)
+{
+    n->seed = n->seed * 1664525u + 1013904223u;
+    float noise = (n->seed >> 8) * (2.f / 16777216) - 1;
+    n->low += .021f * (noise - n->low);
+    n->mid += .18f * (noise - n->mid);
+    n->high += .62f * (noise - n->high);
+    float low = n->low * 8, mid = (n->mid - n->low) * 3, high = n->high - n->mid;
+    float z = 261.626f * t, p;
+    switch (id)
+    {
+    case BLIP:
+        return bell(t, 784) + bell(t - .042f, 1175);
+    case CHIME:
+        return bell(t, 587.33f) + bell(t - .085f, 880) + bell(t - .17f, 1174.66f) +
+               .8f * bell(t - .255f, 1479.98f);
+    case SONAR:
+        return bell(t, 659) + .58f * bell(t - .19f, 988) + .23f * bell(t - .39f, 1318);
+    case LOCK_ON:
+        return bell(t, 1047) + bell(t - .16f, 1047) + bell(t - .31f, 1397);
+    case ALARM:
+        return (wave(580 * t) + .48f * wave(887 * t)) * expf(-13 * fmodf(t, .21f));
+    case SIREN:
+        p = 340 * t - 8 * wave(1.6f * t);
+        return (wave(p) + .4f * wave(p * 1.008f) + .3f * wave(2 * p)) * sinf(PI * u);
+    case JUMP:
+        return (wave(146 * t + 560 * t * t) + .55f * mid + .33f * high) * expf(-12 * t);
+    case LAND:
+    case FOOT:
+        return (wave(85 * t + rise(t, 60)) + .66f * low + .67f * mid) * expf(-32 * t) +
+               high * expf(-65 * fabsf(t - .029f));
+    case THROW:
+        return (mid + .54f * wave(470 * t - 580 * t * t)) * sinf(PI * u) +
+               2 * high * expf(-80 * t);
+    case SHOT:
+        // Capacitor snap, descending plasma pulse and a short bolt click.
+        p = 122 * t + 5.2f * rise(t, 68);
+        return (wave(p) + .4f * wave(p * 2.04f) + .58f * mid) * expf(-24 * t) +
+               (1.35f * high + .38f * wave(1710 * t)) * expf(-95 * t) +
+               .4f * high * expf(-95 * fabsf(t - .067f));
+    case RIFLE:
+        return (1.2f * high + .8f * mid) * expf(-46 * t) +
+               (.75f * wave(168 * t + 1.5f * rise(t, 83)) + .42f * low) * expf(-19 * t);
+    case ZAP:
+        p = 222 * t + 31 * rise(t, 27);
+        return (wave(p + .17f * wave(2.1f * p)) + .2f * high) * expf(-15 * t);
+    case CANNON_FIRE:
+        return (wave(74 * t + 3 * rise(t, 32)) + .79f * low + .51f * mid) * expf(-10 * t) +
+               high * expf(-48 * t);
+    case HIT:
+    case BREAK:
+    case SHUTTER:
+        p = id == HIT ? 130 : id == BREAK ? 340 : 970;
+        return (wave(p * t + .18f * mid) + .7f * mid) * expf(-32 * t) +
+               (high + .4f * wave(p * 1.73f * t)) * expf(-39 * fabsf(t - .069f)) +
+               (id == BREAK ? .8f * mid * expf(-24 * fabsf(t - .148f)) : 0);
+    case RICOCHET:
+        return (wave(1640 * t - 2740 * t * t) + high) * expf(-25 * t);
+    case HURT:
+        p = 75 * t + 14 * rise(t, 12);
+        return (wave(p) + .6f * wave(1.46f * p) + .46f * mid) * expf(-8 * t) + high * expf(-37 * t);
+    case BOOM:
+    case IMPACT:
+        p = id == IMPACT ? t * .46f : t;
+        return (low * 1.35f + wave(47 * t + 1.9f * rise(p, 40))) * expf(-4.3f * p) +
+               mid * (expf(-15 * t) + .72f * expf(-13 * fabsf(p - .13f))) +
+               high * (expf(-22 * t) + .34f * expf(-7 * fabsf(p - .28f)));
+    case BARK:
+        p = 83 * t + 4 * rise(t, 24) + .072f * mid;
+        return (wave(p + .32f * wave(2 * p)) + .51f * wave(3 * p)) * expf(-7 * t);
+    case SERVO_DASH:
+        p = 150 * t + 53 * rise(t, 8);
+        return (wave(p) * (.6f + .3f * wave(51 * t)) + high + .4f * mid) * sinf(PI * u);
+    case ENGINE:
+        p = 55 * t + 12 * t * t;
+        return (wave(p) + .56f * wave(2.015f * p) + .32f * wave(5.96f * p) + low + .36f * mid) *
+               rise(t, 12) * sinf(PI * (.15f + .85f * u));
+    case FLYBY:
+        p = 168 * t - 27 * t * t;
+        return (wave(p) + .54f * wave(2 * p) + .29f * wave(4.05f * p) + mid + low) /
+               (1 + 29 * (u - .45f) * (u - .45f));
+    case TRACTOR:
+        p = 76 * t + 14 * t * t;
+        return (wave(p + .14f * wave(3 * p)) + .55f * wave(2.01f * p) + .4f * low) *
+               (.7f + .27f * wave(4 * t + 1.1f * t * t)) * sinf(PI * u);
+    case VENT:
+        return (mid + low + .62f * high) * rise(t, 36) * (1 - u);
+    case WELD:
+        return (high + .47f * mid + .37f * wave(119 * t)) * (.65f + .35f * wave(37 * t)) *
+               (.6f + .4f * wave(9.4f * t));
+    case RELAY_DOWN:
+        return (wave(150 * t + 97 * rise(t, 7)) + .56f * high) * expf(-4 * t) +
+               low * expf(-8 * fabsf(t - .26f));
+    case BOSS_CALL:
+        p = 55 * t + 1.4f * rise(t, 12);
+        return (wave(p) + wave(1.5f * p) + .51f * wave(3.01f * p) + .28f * wave(6.02f * p)) *
+               rise(t, 23) * (1 - u);
+    case CHIRP:
+        p = fmodf(t, .215f);
+        return wave(1830 * p + 1240 * p * p + 2.2f * wave(21 * p)) * sinf(PI * p / .215f) * (1 - u);
+    case RAPIDS:
+        return (low * .48f + mid + high * .58f) * (.85f + .14f * wave(.79f * t)) * sinf(PI * u);
+    case TURBINE:
+        return (.36f * mid + low + wave(73 * t) + .41f * wave(147.3f * t)) * sinf(PI * u);
+    case WIND:
+        return (mid + .68f * low + .31f * wave(421 * t + 6 * wave(.57f * t))) * sinf(PI * u);
+    case EMBERS:
+        return (low + .52f * mid + high * (noise > .973f ? 3 : .11f)) * sinf(PI * u);
+    case KICK:
+        return (wave(49 * t + 2.3f * rise(t, 48)) + .52f * high * expf(-142 * t)) * expf(-12 * t);
+    case SNARE:
+        return (.86f * wave(184 * t + .6f * rise(t, 55)) * expf(-30 * t) +
+                (.75f * mid + 1.24f * high) * expf(-15 * t));
+    case HAT:
+        return (noise - n->high + .14f * wave(6971 * t) + .13f * wave(4367 * t)) * expf(-42 * t);
+    case TOM:
+        return (wave(105 * t + 1.21f * rise(t, 31)) + .21f * mid) * expf(-10 * t);
+    case BASS:
+        p = z * .25f;
+        return (wave(p) + .53f * wave(2 * p) + .26f * wave(3 * p) + .21f * wave(5 * p) * expf(-13 * t)) *
+               expf(-2.2f * t);
+    case KEYS:
+        return wave(z + .28f * wave(2.01f * z) * expf(-8 * t)) * expf(-2.5f * t);
+    case STRINGS:
+        return (wave(.996f * z) + wave(1.004f * z) + .8f * wave(z) + .54f * wave(2 * z) +
+                .25f * wave(3.01f * z)) * rise(t, 6) * expf(-.44f * t);
+    case BRASS:
+        p = z - .17f * rise(t, 50) + .014f * wave(5 * t);
+        return (wave(p) + .62f * wave(2 * p) + .37f * wave(3 * p) + .21f * wave(4.01f * p)) *
+               rise(t, 39) * expf(-1.57f * t);
+    case PLUCK:
+        return (wave(z) + .65f * wave(2.004f * z) + (.61f * wave(3 * z) + .34f * wave(5.02f * z) +
+                .21f * high) * expf(-17 * t)) * expf(-5 * t);
+    case GUITAR:
+        p = z * .25f;
+        return tanhf(2.1f * (wave(p) + .71f * wave(1.499f * p) + .31f * wave(2.01f * p))) *
+               expf(-4.6f * t);
+    case REED:
+        p = z + .037f * wave(5.3f * t);
+        return (wave(p) + .46f * wave(3 * p) + .2f * wave(5 * p) + .06f * mid) * rise(t, 21) * expf(-2 * t);
+    default:
+        return 0;
+    }
+}
+
+void buildBank(Sample bank[SOUND_COUNT])
+{
+    Noise n = {.seed = 42};
+    for (int id = 0; id < SOUND_COUNT; id++)
+    {
+        int frames = (int)(duration[id] * RATE);
+        float *data = MemAlloc(frames * sizeof(float)), peak = .001f;
+        for (int i = 0; i < frames; i++)
+        {
+            float t = (float)i / RATE;
+            float fade = fminf(1, fminf(t * 1250, (duration[id] - t) * 24));
+            data[i] = synth(id, t, (float)i / frames, &n) * fade;
+            peak = fmaxf(peak, fabsf(data[i]));
+        }
+        for (int i = 0; i < frames; i++)
+            data[i] /= peak;
+        bank[id] = (Sample){data, frames};
+    }
+}

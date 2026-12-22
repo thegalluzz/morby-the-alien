@@ -16,7 +16,8 @@ LIBS = -L lib/win_64 -lraylib -lopengl32 -lgdi32 -lwinmm
 WEB_LIBS = -L ./lib/webassembly/ -lraylib
 
 # Source and output
-SRC = ./src/main.c ./src/floodgate.c ./src/missions.c ./src/scene.c ./src/interface.c ./src/cinema.c
+SRC = ./src/main.c ./src/floodgate.c ./src/missions.c ./src/scene.c ./src/interface.c ./src/cinema.c \
+      ./src/audio.c ./src/bank.c ./src/score.c
 OUT = builds/windows/game.exe
 WEB_OUT = ./builds/web/game.html
 

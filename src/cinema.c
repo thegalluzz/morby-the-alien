@@ -119,6 +119,7 @@ typedef struct
 {
     float at;
     Cue sound;
+    int x;
 } Beat;
 typedef struct
 {
@@ -126,17 +127,28 @@ typedef struct
     const Beat *beats;
 } Reel;
 static const Beat hunt[] = {
-    {.08f, HUNT},   {.4f, ENGINE},   {4, BLIP},     {5, CHIME},    {8, HUNT},     {8.5f, ALARM},
-    {9.2f, ALARM},  {10.5f, ENGINE}, {11.7f, SHOT}, {12.3f, SHOT}, {13, SHOT},    {13.6f, BOOM},
-    {14.3f, SIREN}, {16, ENGINE},    {16.2f, HUNT}, {18.4f, HIT},  {19.6f, BOOM}, {20, BOOM},
-    {21.5f, ALARM}, {22.6f, BLIP},   {24.8f, SHOT}, {25.1f, BLIP}, {27, CHIME},   {-1}};
-static const Beat capture[] = {{.1f, HUNT}, {3, ENGINE}, {5.4f, HIT}, {6.6f, SIREN},
-                               {8, ENGINE}, {10, ALARM}, {11, BLIP},  {-1}};
-static const Beat escape[] = {{.1f, HUNT},  {.45f, BOOM}, {1.4f, ENGINE}, {2.4f, BOOM}, {3.1f, BOOM},
-                              {3.8f, BOOM}, {4.15f, HIT}, {7.4f, ENGINE}, {9.1f, BOOM}, {-1}};
-static const Beat pursuit[] = {{.1f, HUNT}, {.4f, BLIP}, {1, CHIME}, {3, ENGINE}, {6, ALARM}, {-1}};
-static const Beat payday[] = {{.1f, HUNT},    {.4f, BOOM}, {1.1f, BOOM},  {2, ENGINE},    {2.6f, BOOM},
-                              {4.3f, ENGINE}, {6, BLIP},   {6.7f, CHIME}, {9.6f, ENGINE}, {-1}};
+    {1.12f, FLYBY},       {4.14f, SONAR, 358},    {5.02f, BLIP, 358},  {8.5f, ALARM, 403},
+    {9.17f, ALARM, 403},  {9.84f, LOCK_ON, 403}, {10.5f, ENGINE, 93}, {11.46f, ZAP, 63},
+    {12.01f, ZAP, 72},    {12.56f, ZAP, 94},     {13.11f, ZAP, 142},  {13.41f, BOOM, 319},
+    {13.6f, SHUTTER},     {14.1f, SIREN, 403},   {15.31f, WELD, 87},  {16, FLYBY},
+    {17.26f, VENT, 265},  {18.36f, BREAK, 433},  {18.79f, BREAK, 79}, {19.6f, IMPACT},
+    {20.13f, BREAK, 141}, {20.73f, SERVO_DASH},  {21.14f, SHUTTER, 271},
+    {21.63f, SHUTTER, 324}, {22.12f, SHUTTER, 397}, {22.5f, SERVO_DASH, 138},
+    {23.37f, CHIRP, 47},  {24.8f, WELD, 381},    {25.6f, SONAR, 371}, {-1}};
+static const Beat capture[] = {
+    {.01f, ENGINE, 151}, {2.82f, FLYBY}, {4.52f, BOSS_CALL}, {5.4f, SONAR},
+    {6.5f, SHUTTER}, {6.6f, TRACTOR}, {10, ALARM}, {11, SERVO_DASH, 319},
+    {11.6f, FOOT, 398}, {12, FOOT, 386}, {12.4f, FOOT, 374}, {12.8f, SHUTTER, 365}, {-1}};
+static const Beat escape[] = {
+    {.01f, ENGINE, 136}, {.45f, BOOM, 193}, {1.4f, BOOM, 361}, {2.25f, BOOM, 68},
+    {2.89f, BOOM, 233}, {3.53f, BOOM, 398}, {3.76f, IMPACT}, {4.85f, BREAK, 163},
+    {5.51f, FLYBY}, {7.35f, VENT, 111}, {9.19f, BOOM, 296}, {-1}};
+static const Beat pursuit[] = {{.08f, BLIP, 372}, {.65f, SONAR, 372}, {3, ENGINE}, {4.14f, FLYBY},
+                               {5.6f, BOSS_CALL}, {6.42f, VENT, 322}, {-1}};
+static const Beat payday[] = {
+    {.01f, IMPACT, 156}, {.66f, BOOM, 364}, {1.32f, BOOM, 267}, {1.87f, ENGINE},
+    {2.64f, BOOM, 73}, {4.2f, FLYBY}, {6, SONAR, 375}, {6.7f, CHIME, 375},
+    {9.6f, ENGINE}, {10.08f, FLYBY}, {-1}};
 
 static Reel reel(void)
 {
@@ -151,7 +163,7 @@ void updateMovie(float dt)
     Reel r = reel();
     for (const Beat *b = r.beats; b->at >= 0; b++)
         if (game.scene - dt < b->at && game.scene >= b->at)
-            cue(b->sound);
+            cueAt(b->sound, game.cam + (b->x ? b->x : WIDTH / 2));
     if (game.scene >= r.length)
         finishMovie();
 }
@@ -769,9 +781,12 @@ void drawMovie(void)
     bool still = game.mode == CLEARED || game.mode == ESCAPED;
     if (game.waitingForAudio)
     {
-        opening(1.9f);
-        DrawRectangle(0, 0, WIDTH, 32, black);
-        DrawRectangle(0, 244, WIDTH, 44, black);
+        if (game.time >= .5f)
+        {
+            opening(1.9f);
+            DrawRectangle(0, 0, WIDTH, 32, black);
+            DrawRectangle(0, 244, WIDTH, 44, black);
+        }
     }
     else if (game.mode == CLEARED)
     {

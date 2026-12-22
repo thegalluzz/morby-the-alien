@@ -17,7 +17,9 @@ Run these commands from the repository root with GNU Make. The raylib headers an
 
 Move with **A/D**, aim up with **W**, crouch with **S**, and jump with **Space**. Hold **J** to fire or hold the left mouse button to aim and fire. Press **K** to throw a bomb and **P** to pause.
 
-Choose **Tutorial** to practice. Use **E** to repair and launch, **Enter** to continue, and **R** to replay a [cutscene](docs/cinematics.jpg) from the briefing or mission clear screen. Touch controls are available on mobile.
+From the menu, press **M** to start the campaign, **Enter** for the tutorial, or **V** for settings (including volume and music). Touch controls are available on mobile.
+
+Use **E** to repair and launch, **Enter** to continue or skip, and **R** to replay a [cutscene](docs/cinematics.jpg) from the menu or mission clear screen.
 
 ## 3D models
 

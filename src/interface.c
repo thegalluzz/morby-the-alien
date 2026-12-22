@@ -5,7 +5,8 @@ static Rectangle tutorial = {90, 127, 104, 28}, startButton = {202, 127, 116, 28
                  action = {185, 127, 142, 28};
 static Rectangle options = {326, 127, 96, 28}, pauseOptions = {260, 137, 96, 28}, resume = {156, 137, 96, 28};
 static Rectangle quieter = {132, 106, 28, 27}, louder = {352, 106, 28, 27}, track = {168, 106, 176, 27};
-static Rectangle mute = {132, 145, 116, 27}, shake = {256, 145, 124, 27}, back = {201, 202, 110, 27};
+static Rectangle mute = {122, 145, 76, 27}, music = {204, 145, 88, 27}, shake = {298, 145, 92, 27};
+static Rectangle back = {201, 202, 110, 27}, silent = {396, 6, 108, 22};
 static bool settingsOpen, dragging;
 static Rectangle skip = {8, 6, 75, 22}, pauseButton = {482, 6, 23, 22}, audioButton = {454, 6, 23, 22};
 static Rectangle pad[] = {{6, 244, 40, 40},   {51, 244, 40, 40},  {96, 244, 40, 40},
@@ -111,12 +112,21 @@ static void adjustSettings(const bool *key)
     if (clicked(back) || key[KEY_ESCAPE] || key[KEY_ENTER] || key[KEY_V])
     {
         settingsOpen = dragging = false;
+        cue(BLIP);
         return;
     }
     if (clicked(mute) || key[KEY_M])
         toggleMute();
+    if (clicked(music) || key[KEY_B])
+    {
+        settings.musicOff = !settings.musicOff;
+        cue(BLIP);
+    }
     if (clicked(shake) || key[KEY_S])
+    {
         settings.screenShake = !settings.screenShake;
+        cue(BLIP);
+    }
 
     bool held = mouseHeld;
 #ifdef PLATFORM_WEB
@@ -162,10 +172,10 @@ void handleInput(Input *input)
 #endif
     if (!mouseHeld && !pressed)
         blockClick = false;
-    bool key[512] = {0}, keyPressed = false;
+    bool key[512] = {0};
     for (int k = GetKeyPressed(); k; k = GetKeyPressed())
         if (k > 0 && k < 512)
-            keyPressed = key[k] = true;
+            key[k] = true;
     bool enterKey = key[KEY_ENTER], cancel = key[KEY_ESCAPE], m = key[KEY_M];
     bool use = key[KEY_E] || enterKey || clicked(action);
     if (settingsOpen)
@@ -178,6 +188,7 @@ void handleInput(Input *input)
         (game.mode == PAUSE && (clicked(pauseOptions) || key[KEY_V])))
     {
         settingsOpen = true;
+        cue(BLIP);
         return;
     }
     if (!game.waitingForAudio && clicked(audioButton))
@@ -188,9 +199,14 @@ void handleInput(Input *input)
     }
     if (game.mode == INTRO || game.mode == LAUNCH)
     {
-        // Let the player proceed even if the browser denies audio entirely.
-        if (keyPressed || pressed)
+        if (game.waitingForAudio && game.time >= .5f && (clicked(silent) || key[KEY_S]))
+        {
+            settings.muted = true;
+            applyVolume();
             game.waitingForAudio = false;
+            blockClick = true;
+            return;
+        }
         if (enterKey || cancel || key[KEY_SPACE] || clicked(skip))
         {
             blockClick = true;
@@ -206,6 +222,7 @@ void handleInput(Input *input)
         if (pause || enterKey || clicked(resume))
         {
             game.mode = game.beforePause;
+            cue(BLIP);
             blockClick = true;
         }
         return;
@@ -216,6 +233,7 @@ void handleInput(Input *input)
         {
             game.beforePause = game.mode;
             game.mode = PAUSE;
+            cue(BLIP);
             return;
         }
     }
@@ -228,13 +246,13 @@ void handleInput(Input *input)
             if (enterKey || clicked(tutorial))
                 resetGame(PRACTICE);
             else if (m || clicked(startButton))
-                resetGame(PLAY);
+                beginIntro(true);
             else if (clicked(skip) || key[KEY_R])
-                resetGame(INTRO);
+                beginIntro(false);
             break;
         case TRAINED:
             if (use || m)
-                resetGame(PLAY);
+                beginIntro(true);
             break;
         case WRECK:
             if (use)
@@ -270,7 +288,7 @@ void handleInput(Input *input)
     if (game.mode == PRACTICE && (m || clicked(skip)))
     {
         blockClick = true;
-        resetGame(PLAY);
+        beginIntro(true);
         return;
     }
     bool left = IsKeyDown(KEY_A) || IsKeyDown(KEY_LEFT) || (touch && holding(pad[0]));
@@ -314,8 +332,9 @@ static void settingsPanel(void)
     DrawRectangle(track.x, 116, level, 7, settings.muted ? GRAY : MINT);
     DrawRectangle(track.x + level - 3, 111, 6, 17, AMBER);
     button(mute, settings.muted || !settings.volume ? "UNMUTE" : "MUTE", false);
-    button(shake, settings.screenShake ? "SCREEN SHAKE ON" : "SCREEN SHAKE OFF", false);
-    label(touch ? "DRAG TO ADJUST VOLUME" : "ARROWS  VOLUME   M  MUTE   S  SHAKE", 256, 183, 1, CREAM, true);
+    button(music, settings.musicOff ? "MUSIC OFF" : "MUSIC ON", false);
+    button(shake, settings.screenShake ? "SHAKE ON" : "SHAKE OFF", false);
+    label(touch ? "DRAG TO ADJUST VOLUME" : "ARROWS VOLUME   M MUTE   B MUSIC   S SHAKE", 256, 183, 1, CREAM, true);
     button(back, touch ? "BACK" : "BACK  ESC", true);
 }
 static void bar(int x, int y, int w, float f)
@@ -333,8 +352,8 @@ static void strip(void)
 static void brief(bool trained)
 {
     panel(76, 14, 360, 149);
-    label(trained ? "TRAINING COMPLETE" : "MORBY THE ALIEN   /   MISSION 01", 256, 27, 1, MINT, true);
-    label(trained ? "READY TO DEPLOY" : "FLOODGATE", 256, 45, trained ? 2 : 3, AMBER, true);
+    label(trained ? "TRAINING COMPLETE" : "MISSION 01   /   FLOODGATE", 256, 27, 1, MINT, true);
+    label(trained ? "READY TO DEPLOY" : "MORBY THE ALIEN", 256, 45, trained ? 2 : 3, AMBER, true);
     label("RECOVER THE POWER CELL AND GYRO FROM MARKED ENEMIES", 256, 81, 1, CREAM, true);
     label("BEAT THE WARDEN FOR THE DRIVE CORE", 256, 95, 1, CREAM, true);
     label("REACH THE WRECK IN 90 SECONDS AND REPAIR YOUR SHIP", 256, 109, 1, AMBER, true);
@@ -343,8 +362,8 @@ static void brief(bool trained)
     else
     {
         button(skip, "INTRO", false);
-        button(tutorial, touch ? "TUTORIAL" : "TUTORIAL ENTER", true);
-        button(startButton, touch ? "START MISSION" : "START MISSION M", false);
+        button(tutorial, touch ? "TUTORIAL" : "TUTORIAL ENTER", false);
+        button(startButton, touch ? "START MISSION" : "START MISSION M", true);
         button(options, touch ? "SETTINGS" : "SETTINGS V", false);
     }
     if (!touch)
@@ -442,12 +461,15 @@ void drawUI(void)
     Mode mode = game.mode;
     if (game.waitingForAudio)
     {
+        if (game.time < .5f)
+            return;
         button(skip, "SKIP", false);
         label("MORBY THE ALIEN", 256, 11, 1, AMBER, true);
-        label("TAP, CLICK OR PRESS A KEY FOR SOUND", 256, 260, 1, MINT, true);
+        button(silent, touch ? "PLAY SILENTLY" : "PLAY SILENTLY S", false);
+        label("STARTING AUDIO   /   TAP TO RETRY", 256, 260, 1, MINT, true);
         return;
     }
-    button(audioButton, settings.muted || !settings.volume ? "OFF" : "SFX", false);
+    button(audioButton, settings.muted || !settings.volume ? "OFF" : "VOL", false);
     switch (mode)
     {
     case INTRO:

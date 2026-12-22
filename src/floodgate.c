@@ -15,17 +15,18 @@ void enter(Mode mode)
     game.scene = 0;
     if (mode == PLAY)
         tell(mission()->order);
-    if (mode == LAUNCH)
-        cue(ENGINE);
-    if (mode == POWERED || mode == ESCAPED || mode == CLEARED)
+    if (mode == POWERED || mode == TRAINED)
         cue(CHIME);
+    if (mode == REPAIR)
+        cue(WELD);
+    if (mode == PRACTICE)
+        cue(BLIP);
 }
 
 void finishMovie(void)
 {
-    stopMovieAudio();
     if (game.mode == INTRO)
-        resetGame(BRIEFING);
+        resetGame(game.deployAfterIntro ? PLAY : BRIEFING);
     else
         enter(game.stage == INFERNO ? ESCAPED : CLEARED);
 }
@@ -73,6 +74,12 @@ static void resetStage(Stage stage, int score, Mode mode)
     enter(mode);
 }
 void resetGame(Mode mode) { resetStage(FLOODGATE, 0, mode); }
+void beginIntro(bool deploy)
+{
+    resetGame(INTRO);
+    game.deployAfterIntro = deploy;
+    game.waitingForAudio = !settings.muted && settings.volume > 0;
+}
 void startStage(Stage stage, int score) { resetStage(stage, score, PLAY); }
 
 float objective(void)
@@ -118,7 +125,7 @@ static void blast(float x, float y, bool big)
     spray(x, y, big ? 27 : 12, FIRE);
     spray(x, y, 16, SPARK);
     spray(x, y, 10, CHIP);
-    cue(BOOM);
+    cueAt(big ? IMPACT : BOOM, x);
 }
 static void shoot(float x, float y, float vx, float vy, ShotKind kind)
 {
@@ -151,6 +158,7 @@ static void breakCrate(Crate *box)
 {
     box->hp = 0;
     blast(box->x, 13, false);
+    cueAt(BREAK, box->x);
     game.score += 100;
     if (box->supply)
     {
@@ -164,6 +172,7 @@ static void strike(Enemy *e, int amount)
         return;
     if (e->type == JAILOR && game.relays < 2)
     {
+        cueAt(RICOCHET, e->x);
         tell("SHIELD ACTIVE   DESTROY BOTH RELAYS");
         return;
     }
@@ -172,14 +181,17 @@ static void strike(Enemy *e, int amount)
     float y = center(*e);
     spray(e->x, y, 4, SPARK);
     if (e->hp > 0)
+    {
+        cueAt(HIT, e->x);
         return;
+    }
     bool chief = e->type >= WARDEN;
     game.score += chief ? 5000 : flying(e->type) ? 450 : 300;
     if (e->type == GUARD || e->type == MARINE || e->type == RIFLEMAN || e->type == IMMORTAL || beast(e->type))
     {
         e->fall = .49f;
         spray(e->x, y, 15, CHIP);
-        cue(HIT);
+        cueAt(BREAK, e->x);
     }
     else
         blast(e->x, y, chief);
@@ -187,6 +199,7 @@ static void strike(Enemy *e, int amount)
         game.parts[e->part - 1] = (Part){e->x, y, 74, true, false};
     if (e->type == RELAY)
     {
+        cueAt(RELAY_DOWN, e->x);
         resupply();
         tell(++game.relays == 2 ? "COOLANT OFFLINE   JAILOR EXPOSED" : "ONE RELAY LEFT");
     }
@@ -215,7 +228,7 @@ static void hurt(void)
     p->flash = .15f;
     game.shake = 4;
     spray(p->x, p->y + 23, 11, SPARK);
-    cue(HIT);
+    cue(HURT);
     if (--p->hp <= 0)
         enter(LOST);
 }
@@ -241,7 +254,13 @@ static void moveHero(Input in, float dt)
     p->vy -= 537 * dt;
     p->y = fmaxf(0, p->y + p->vy * dt);
     if (!p->y)
+    {
+        if (p->vy < -100)
+            cue(LAND);
+        else if (p->walk && (int)(game.time * 16 / PI) != (int)((game.time - dt) * 16 / PI))
+            cue(FOOT);
         p->vy = 0;
+    }
     p->x = limit(p->x + in.dir * (p->duck ? 43 : 125) * dt, 20, mission()->exitX + 27);
     if (boss()->hp > 0)
         p->x = fminf(p->x, boss()->x - 54);
@@ -292,7 +311,7 @@ static void moveHero(Input in, float dt)
     {
         --game.bombs;
         shoot(p->x + 10 * p->dir, p->y + 23, p->dir * 203, 192, BOMB);
-        cue(BLIP);
+        cue(THROW);
     }
 }
 static void lob(Enemy *e, float target)
@@ -301,7 +320,7 @@ static void lob(Enemy *e, float target)
     // Land at the marked X after one second under shell gravity.
     shoot(e->x, y, target - e->x, 180 - y, SHELL);
     e->recoil = .22f;
-    cue(ALARM);
+    cueAt(CANNON_FIRE, e->x);
 }
 
 static void volley(Enemy *e, float angle, float speed, int spread)
@@ -313,7 +332,8 @@ static void volley(Enemy *e, float angle, float speed, int spread)
         shoot(x, center(*e), e->dir * speed * cosf(a), speed * sinf(a), HOT);
     }
     e->recoil = .11f;
-    cue(ALARM);
+    bool plasma = flying(e->type) || e->type == IMMORTAL || e->type == JAILOR;
+    cueAt(plasma ? ZAP : e->type >= WARDEN ? CANNON_FIRE : RIFLE, e->x);
 }
 
 static void bossAttack(Enemy *e, float aim)
@@ -381,6 +401,7 @@ static void moveBoss(Enemy *e)
             e->fire = 1.35f;
             e->cycle = 0;
             blast(e->x, 38, true);
+            cue(BOSS_CALL);
             tell(phase == 1 ? "VARK   WAR ARMOR" : "LAST STAND   WATCH THE VENTS");
         }
         e->y = phase == 1 ? 43 + 29 * sinf(3 * t) : 0;
@@ -396,6 +417,8 @@ static void pounce(Enemy *e, float dt)
         e->x += e->dir * dt * (e->type == BURROWER ? 94 : 55);
     if (e->fire <= 0)
     {
+        if (e->fire + dt > 0)
+            cueAt(robot ? SERVO_DASH : BARK, e->x);
         float u = limit(-e->fire / .68f, 0, 1);
         e->x += e->dir * dt * (robot ? 319 : 239);
         e->y = robot ? 0 : sinf(PI * u) * 46;
@@ -429,6 +452,8 @@ static void enemies(float dt)
         e->flash -= dt;
         e->fire -= dt;
         e->recoil -= dt;
+        if (e->type == RIFLEMAN && e->fire < .76f && e->fire + dt >= .76f)
+            cueAt(LOCK_ON, e->x);
         if (e->type == RELAY)
             continue;
         if (flying(e->type))
@@ -572,6 +597,8 @@ static void projectiles(float dt)
                 spray(s->x, s->y, 6, CHIP);
                 if (--box->hp == 0)
                     breakCrate(box);
+                else
+                    cueAt(RICOCHET, box->x);
             }
         }
         if (s->y <= 0 || s->y > 260 || s->x < game.cam - 65 || s->x > game.cam + 575)
@@ -604,6 +631,11 @@ static void train(Input in, float dt)
 
 void tick(Input in, float dt)
 {
+    if (game.waitingForAudio)
+    {
+        game.time += dt;
+        return;
+    }
     if (game.mode == PAUSE || game.mode == LOST || game.mode == ESCAPED || game.mode == CLEARED)
         return;
     game.scene += dt;
@@ -639,8 +671,8 @@ void tick(Input in, float dt)
     case REPAIR:
         if ((int)(t * 10) != (int)((t - dt) * 10))
             spray(mission()->exitX - 29 + 26 * (int)t, 25, 5, SPARK);
-        if ((int)t != (int)(t - dt))
-            cue(BLIP);
+        if (t < 3 && (int)t != (int)(t - dt))
+            cue(WELD);
         if (t >= 3)
             enter(POWERED);
         return;
@@ -659,8 +691,18 @@ void tick(Input in, float dt)
     moveHero(in, dt);
     if (game.stage == INFERNO)
         for (int i = 0; i < VENTS; i++)
-            if (ventTime(i) >= 3 && fabsf(game.hero.x - ventX(i)) < 18 && game.hero.y < 45)
+        {
+            float phase = ventTime(i), x = ventX(i);
+            if (x > game.cam - 24 && x < game.cam + WIDTH + 24)
+            {
+                if (phase >= 2 && phase - dt < 2)
+                    cueAt(LOCK_ON, x);
+                if (phase >= 3 && phase - dt < 3)
+                    cueAt(VENT, x);
+            }
+            if (phase >= 3 && fabsf(game.hero.x - x) < 18 && game.hero.y < 45)
                 hurt();
+        }
     if (game.stage == STARBASE && boss()->hp <= 0 && (int)t != (int)(t - dt))
         blast(game.hero.x + GetRandomValue(-110, 200), GetRandomValue(65, 150), false);
     enemies(dt);
