@@ -13,8 +13,9 @@ typedef enum
 } Sky;
 static Texture2D skies, bloom, noise, horizon;
 static Shader grade, flame;
-static int ageLocation;
+static int ageLocation, apertureLocation;
 static RenderTexture2D film;
+enum { PICTURE_TOP = 32, PICTURE_END = 244 };
 static Material hull, steel;
 static int basis, light, setBasis, power;
 static const Camera2D frame = {.zoom = 1};
@@ -79,13 +80,27 @@ static const char *steelFragment =
 #else
 #define SAMPLE "#define texture2D texture\n"
 #endif
-// Flatten alpha from blended layers before presenting the render texture.
-static const char *finish = FRAG SAMPLE "varying vec2 fragTexCoord;uniform sampler2D texture0;"
-                                        "void main(){vec2 uv=fragTexCoord;vec2 p=uv-.5;"
-                                        "vec3 c=texture2D(texture0,uv).rgb;"
-                                        "float vignette=smoothstep(.12,.48,dot(p,p));"
-                                        "c*=1.-.33*vignette;"
-                                        "gl_FragColor=vec4(c,1.);}";
+// Sample texel centers for the original pixel art. Inside the letterbox only,
+// mix in a coarser (~240p) raster, 2x2 Bayer dithering and faint scanlines.
+// Keep the native sample so thin wires and stars survive.
+static const char *finish =
+    FRAG SAMPLE "varying vec2 fragTexCoord;uniform sampler2D texture0;uniform vec4 aperture;"
+                "void main(){vec2 uv=fragTexCoord;vec2 p=uv-.5;"
+                "vec2 px=uv*aperture.xy;"
+                "vec3 c=texture2D(texture0,(floor(px)+.5)/aperture.xy).rgb;"
+                "float y=px.y-aperture.z;"
+                "if(y>=0.&&y<aperture.w){"
+                "vec2 pitch=aperture.xw/vec2(424.,176.);"
+                "vec2 cell=vec2(px.x,y)/pitch;"
+                "vec2 center=(floor(cell)+.5)*pitch+vec2(0.,aperture.z);"
+                "c=mix(c,texture2D(texture0,center/aperture.xy).rgb,.52);"
+                "vec2 q=mod(floor(cell),2.);"
+                "float d=(2.*abs(q.x-q.y)+q.y+.5)*.25;"
+                "c=mix(c,floor(c*31.+d)/31.,.4);"
+                "c*=1.036-.16*abs(fract(cell.y)-.5);}"
+                "float vignette=smoothstep(.12,.48,dot(p,p));"
+                "c*=1.-.33*vignette;"
+                "gl_FragColor=vec4(c,1.);}";
 
 // Advect a small tile of noise radially. The hot front cools into billowing smoke.
 static const char *fireball =
@@ -153,9 +168,11 @@ void loadCinema(void)
     SetTextureFilter(noise, TEXTURE_FILTER_BILINEAR);
     SetTextureWrap(noise, TEXTURE_WRAP_REPEAT);
     grade = LoadShaderFromMemory(NULL, finish);
+    apertureLocation = GetShaderLocation(grade, "aperture");
     flame = LoadShaderFromMemory(NULL, fireball);
     ageLocation = GetShaderLocation(flame, "age");
     film = LoadRenderTexture(WIDTH, HEIGHT);
+    SetTextureFilter(film.texture, TEXTURE_FILTER_BILINEAR);
     horizon = nightSide();
     hull = LoadMaterialDefault();
     hull.shader = LoadShaderFromMemory(vertex, fragment);
@@ -1084,14 +1101,19 @@ static const Line victoryLines[] = {{4.2f, "MORBY", "NICE SHIP, VARK."},
                                     {9.6f, "HUNTERS GUILD", "CONTRACT CLOSED. RETURN THE VESSEL."},
                                     {12, "MORBY", "I'M KEEPING THE SHIP."}};
 
+static void letterbox(void)
+{
+    DrawRectangle(0, 0, WIDTH, PICTURE_TOP, black);
+    DrawRectangle(0, PICTURE_END, WIDTH, HEIGHT - PICTURE_END, black);
+}
+
 static void subtitles(void)
 {
     const Line *lines[] = {captureLines, escapeLines, logLines, victoryLines};
     const Line *line = game.mode == INTRO ? openingLines : lines[game.stage];
     while (clockTime > line->end)
         line++;
-    DrawRectangle(0, 0, 512, 32, black);
-    DrawRectangle(0, 244, 512, 44, black);
+    letterbox();
     if (!line->speaker[0])
         return;
     DrawRectangle(24, 254, 2, 23, AMBER);
@@ -1111,7 +1133,8 @@ void drawMovie(void)
     BeginTextureMode(film);
     ClearBackground(black);
     BeginMode2D(frame);
-    bool still = game.mode == BRIEFING || game.mode == CLEARED || game.mode == ESCAPED;
+    bool playing = !game.waitingForAudio && (game.mode == INTRO || game.mode == LAUNCH);
+    bool preview = game.waitingForAudio && game.time >= .5f;
     if (game.mode == BRIEFING)
     {
         darkOrbit(5 + 4 * sinf(clockTime * .13f));
@@ -1121,11 +1144,10 @@ void drawMovie(void)
     }
     else if (game.waitingForAudio)
     {
-        if (game.time >= .5f)
+        if (preview)
         {
             opening(1.9f);
-            DrawRectangle(0, 0, WIDTH, 32, black);
-            DrawRectangle(0, 244, WIDTH, 44, black);
+            letterbox();
         }
     }
     else if (game.mode == CLEARED)
@@ -1170,10 +1192,10 @@ void drawMovie(void)
         logbook(clockTime);
     else
         victory(clockTime);
-    if (!still && !game.waitingForAudio)
+    if (playing)
     {
-        DrawRectangleGradientV(0, 32, 512, 43, Fade(black, .46f), BLANK);
-        DrawRectangleGradientV(0, 193, 512, 51, BLANK, Fade(black, .72f));
+        DrawRectangleGradientV(0, PICTURE_TOP, WIDTH, 43, Fade(black, .46f), BLANK);
+        DrawRectangleGradientV(0, PICTURE_END - 51, WIDTH, 51, BLANK, Fade(black, .72f));
         wash(black, 1 - unit(clockTime * 2.7f) * unit((reel().length - clockTime) * 2.65f));
         subtitles();
     }
@@ -1183,6 +1205,10 @@ void drawMovie(void)
     BeginDrawing();
     ClearBackground(BLACK);
     BeginShaderMode(grade);
+    // The film texture is upside down. A zero-height aperture bypasses the
+    // treatment on the title and results screens, which share this pass.
+    Vector4 aperture = {WIDTH, HEIGHT, HEIGHT - PICTURE_END, (playing || preview) ? PICTURE_END - PICTURE_TOP : 0};
+    SetShaderValue(grade, apertureLocation, &aperture, SHADER_UNIFORM_VEC4);
     DrawTexturePro(film.texture, (Rectangle){0, 0, WIDTH, -HEIGHT},
                    (Rectangle){0, 0, GetScreenWidth(), GetScreenHeight()}, (Vector2){0}, 0, WHITE);
     EndShaderMode();
