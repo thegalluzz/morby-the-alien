@@ -23,6 +23,6 @@ Use **E** to repair and launch, **Enter** to continue or skip, and **R** to repl
 
 ## 3D models
 
-The [original models](assets/Floodgate.blend) and [campaign models](assets/Campaign.blend) were made in Blender. Raylib renders them against 2D backgrounds.
+The [original models](assets/Floodgate.blend), [campaign models](assets/Campaign.blend) and [Starbase exterior and hangar](assets/Starbase.blend) were made in Blender.
 
 ![Blender render of Morby, a guard, a drone, and the Warden](docs/models.png)
