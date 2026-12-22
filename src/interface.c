@@ -2,8 +2,8 @@
 
 bool touch;
 enum { NEW_GAME, TUTORIAL, OPTIONS, REPLAY_OPENING };
-static const Rectangle choices[] = {{282, 130, 178, 32}, {282, 167, 178, 30},
-                                    {282, 202, 178, 30}, {282, 237, 178, 28}};
+static const Rectangle choices[] = {{244, 130, 246, 33}, {244, 166, 246, 33},
+                                    {244, 201, 246, 33}, {244, 236, 246, 31}};
 static int selection;
 static bool canReplay;
 static Rectangle action = {185, 127, 142, 28};
@@ -160,9 +160,14 @@ static void adjustSettings(const bool *key)
         dragging = false;
 }
 
-static void selectMenu(const bool *key)
+static void selectMenu(const bool *key, bool mouseMoved)
 {
     int count = canReplay ? 4 : 3;
+    // A parked pointer must not override arrow navigation or a return from Settings.
+    if (mouseMoved)
+        for (int i = 0; i < count; i++)
+            if (CheckCollisionPointRec(cursor, choices[i]))
+                selection = i;
     int move = key[KEY_DOWN] - key[KEY_UP];
     if (move)
     {
@@ -191,6 +196,7 @@ static void selectMenu(const bool *key)
 void handleInput(Input *input)
 {
     static bool oldJump, oldBomb, blockClick;
+    Vector2 previous = cursor;
 #ifdef PLATFORM_WEB
     if (!IsWindowFocused())
     {
@@ -280,7 +286,7 @@ void handleInput(Input *input)
         switch (game.mode)
         {
         case BRIEFING:
-            selectMenu(key);
+            selectMenu(key, !touch && (cursor.x != previous.x || cursor.y != previous.y));
             break;
         case TRAINED:
             if (use || m)
@@ -337,18 +343,98 @@ void handleInput(Input *input)
     input->mouse = !touch && !blockClick && (pressed || mouseHeld);
     input->cursor = cursor;
 }
+
+// tools/letters.py draws each size separately, with the same silhouettes for
+// the enamel and gold palettes. Measure the painted widths once on load.
+enum { GLYPH_SIZE = 28, GLYPHS = 64, SIZES = 3 };
+static Rectangle glyphs[SIZES][GLYPHS];
+static Texture2D letters, title;
+
+void loadUI(void)
+{
+    Image sheet = LoadImage("assets/letters.png");
+    if (sheet.width != GLYPH_SIZE * GLYPHS || sheet.height != GLYPH_SIZE * SIZES * 2)
+        TraceLog(LOG_FATAL, "Missing arcade lettering");
+    for (int row = 0; row < SIZES; row++)
+    {
+        glyphs[row][0].width = 4 * (row + 1) + 1;
+        for (int i = 1; i < GLYPHS; i++)
+        {
+            Rectangle src = {i * GLYPH_SIZE, row * GLYPH_SIZE, GLYPH_SIZE, GLYPH_SIZE};
+            Image cell = ImageFromImage(sheet, src);
+            Rectangle box = GetImageAlphaBorder(cell, 0);
+            UnloadImage(cell);
+            src.width = box.width ? box.width : glyphs[row][0].width;
+            src.height = box.y + box.height;
+            glyphs[row][i] = src;
+        }
+    }
+    letters = LoadTextureFromImage(sheet);
+    UnloadImage(sheet);
+    title = LoadTexture("assets/title.png");
+}
+void unloadUI(void)
+{
+    UnloadTexture(letters);
+    UnloadTexture(title);
+}
+
+static Rectangle glyph(char c, int size)
+{
+    int i = c - ' ';
+    return glyphs[size - 1][i >= 0 && i < GLYPHS ? i : 0];
+}
+static int textWidth(const char *text, int size)
+{
+    int width = 0;
+    for (; *text; text++)
+        width += glyph(*text, size).width - 1;
+    return width - 1;
+}
+
+void label(const char *text, int x, int y, int size, Color color, bool center)
+{
+    if (center)
+        x -= textWidth(text, size) / 2;
+    int ink = ColorToInt(color);
+    bool gold = ink == ColorToInt(AMBER) || ink == ColorToInt(ORANGE);
+    Color tint = ink == ColorToInt(CREAM) || ink == ColorToInt(AMBER) ? WHITE : color;
+    for (; *text; text++)
+    {
+        Rectangle src = glyph(*text, size);
+        if (gold)
+            src.y += GLYPH_SIZE * SIZES;
+        if (src.height)
+            DrawTextureRec(letters, src, (Vector2){x - 1, y - 1}, tint);
+        x += src.width - 1; // Adjacent letters share one pixel of outline.
+    }
+}
+
+// Only stretch the middle pixel; keep the battered corners at native size.
+typedef enum { IRON, VERMILION, RECESSED } Finish;
+static void plate(Rectangle rect, Finish finish)
+{
+    NPatchInfo patch = {{100 + 17 * finish, 132, 17, 17}, 8, 8, 8, 8, NPATCH_NINE_PATCH};
+    DrawTextureNPatch(title, patch, rect, (Vector2){0}, 0, WHITE);
+}
 static void panel(int x, int y, int w, int h)
 {
-    DrawRectangle(x, y, w, h, (Color){15, 17, 14, 237});
-    DrawRectangle(x + 1, y, w - 2, 1, (Color){179, 165, 122, 255});
-    DrawRectangle(x + 1, y + h - 1, w - 2, 1, (Color){102, 90, 65, 255});
+    plate((Rectangle){x - 1, y - 1, w + 2, h + 3}, RECESSED);
+}
+static bool highlighted(Rectangle rect)
+{
+    return touch ? holding(rect) : CheckCollisionPointRec(cursor, rect);
 }
 static void button(Rectangle rect, const char *name, bool focus)
 {
-    bool active = focus || CheckCollisionPointRec(cursor, rect);
-    DrawRectangleRec(rect, active ? AMBER : Fade(INK, .93f));
-    DrawRectangleLinesEx(rect, 1, CREAM);
-    label(name, rect.x + rect.width / 2, rect.y + rect.height / 2 - 4, 1, CREAM, true);
+    plate(rect, focus || highlighted(rect) ? VERMILION : IRON);
+    label(name, rect.x + rect.width / 2, rect.y + rect.height / 2 - 5, 1, CREAM, true);
+}
+typedef enum { SPEAKER, MUTED, PAUSE_BARS } Icon;
+static void iconButton(Rectangle rect, Icon icon)
+{
+    plate(rect, highlighted(rect) ? VERMILION : IRON);
+    DrawTextureRec(title, (Rectangle){40 + icon * 20, 132, 20, 16}, (Vector2){rect.x + 1, rect.y + 2}, WHITE);
 }
 static void settingsPanel(void)
 {
@@ -383,25 +469,28 @@ static void strip(void)
 }
 static void mainMenu(void)
 {
-    label("T H E   A L I E N", 371, 99, 2, CREAM, true);
     const char *names[] = {"NEW GAME", "TUTORIAL", "SETTINGS", "REPLAY INTRO"};
-    const char *keys[] = {"ENTER", "T", "V", "R"};
+    const char *keys[] = {"M", "T", "V", "R"};
+    int x = touch ? 373 : 364;
     for (int i = 0; i < (canReplay ? 4 : 3); i++)
     {
         Rectangle r = choices[i];
         bool focus = i == selection;
-        bool hover = !touch && CheckCollisionPointRec(cursor, r);
-        Color edge = hover ? CREAM : focus ? AMBER : (Color){89, 114, 139, 255};
-        DrawRectangleRec(r, focus ? (Color){116, 46, 19, 255} : (Color){9, 14, 28, 230});
-        DrawRectangleLinesEx(r, 1, edge);
-        DrawRectangle(r.x + 1, r.y + 1, 4, r.height - 2, focus ? AMBER : edge);
+        int size = i == REPLAY_OPENING ? 2 : 3;
         int y = r.y + r.height / 2;
         if (focus)
-            label(">", r.x + 14, y - 7, 2, AMBER, false);
-        label(names[i], r.x + (touch ? r.width / 2 : 33), y - (i == REPLAY_OPENING ? 4 : 7),
-              i == REPLAY_OPENING ? 1 : 2, focus ? AMBER : CREAM, touch);
+        {
+            int bullet = x - textWidth(names[i], size) / 2 - 45 + roundf(2 * sinf(8 * game.scene));
+            DrawTextureRec(title, (Rectangle){0, 96, 256, 36}, (Vector2){252, y - 18}, WHITE);
+            DrawTextureRec(title, (Rectangle){0, 132, 40, 16}, (Vector2){bullet, y - 8}, WHITE);
+        }
+        label(names[i], x, y - (size == 3 ? 11 : 8), size, focus ? AMBER : CREAM, true);
         if (!touch)
-            label(keys[i], r.x + 155, y - 4, 1, focus ? CREAM : MINT, true);
+        {
+            int w = focus ? 42 : 19;
+            plate((Rectangle){467 - w / 2, y - 8, w, 18}, RECESSED);
+            label(focus ? "ENTER" : keys[i], 467, y - 4, 1, focus ? CREAM : (Color){227, 231, 219, 255}, true);
+        }
     }
 }
 
@@ -443,19 +532,19 @@ static void status(void)
     panel(8, 7, 128, 29);
     label("1P", 13, 12, 1, AMBER, false);
     label("MORBY", 31, 12, 1, CREAM, false);
-    label(TextFormat("%07i", game.score), 89, 12, 1, AMBER, false);
+    label(TextFormat("%07i", game.score), 82, 12, 1, AMBER, false);
     for (int i = 0; i < 6; i++)
         bar(13 + i * 13, 24, 12, i < game.hero.hp);
     label(TextFormat("B%02i", game.bombs), 104, 23, 1, CREAM, false);
     label(TextFormat("%02i", (int)ceilf(game.remaining)), 256, 10, 3, game.remaining < 11 ? ORANGE : AMBER,
           true);
-    panel(375, 7, 72, 22);
+    panel(370, 7, 77, 22);
     if (game.stage == FLOODGATE)
-        label("PARTS", 379, 14, 1, CREAM, false);
+        label("PARTS", 375, 14, 1, CREAM, false);
     else if (game.stage == STARBASE)
-        label(boss()->hp <= 0 ? "MELTDOWN" : TextFormat("RELAYS %d/2", game.relays), 411, 14, 1, AMBER, true);
+        label(boss()->hp <= 0 ? "MELTDOWN" : TextFormat("RELAYS %d/2", game.relays), 409, 14, 1, AMBER, true);
     else
-        label(game.stage == BONEYARD ? "MISSION 03" : "MISSION 04", 411, 14, 1, AMBER, true);
+        label(game.stage == BONEYARD ? "MISSION 03" : "MISSION 04", 409, 14, 1, AMBER, true);
     for (int i = 0; i < 3 && game.stage == FLOODGATE; i++)
     {
         DrawRectangle(412 + i * 11, 12, 8, 12, game.parts[i].taken ? AMBER : GRAY);
@@ -501,6 +590,8 @@ static void dock(void)
 }
 void drawUI(void)
 {
+    if (game.mode == BRIEFING)
+        DrawTextureRec(title, (Rectangle){0, 0, 256, 96}, (Vector2){244, 25}, WHITE);
     if (settingsOpen)
     {
         settingsPanel();
@@ -517,7 +608,7 @@ void drawUI(void)
         label("STARTING AUDIO   /   TAP TO RETRY", 256, 260, 1, MINT, true);
         return;
     }
-    button(audioButton, settings.muted || !settings.volume ? "OFF" : "VOL", false);
+    iconButton(audioButton, settings.muted || !settings.volume ? MUTED : SPEAKER);
     switch (mode)
     {
     case INTRO:
@@ -537,7 +628,7 @@ void drawUI(void)
             status();
         else
             practice();
-        button(pauseButton, "II", false);
+        iconButton(pauseButton, PAUSE_BARS);
         if (touch)
         {
             const char *keys[] = {"LEFT", "RIGHT", "DUCK", "BOMB", "JUMP", "FIRE"};

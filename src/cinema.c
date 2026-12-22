@@ -11,7 +11,7 @@ typedef enum
     WRECKAGE,
     CALDERA
 } Sky;
-static Texture2D skies, bloom, noise, horizon, title;
+static Texture2D skies, bloom, noise, horizon;
 static Shader grade, flame;
 static int ageLocation;
 static RenderTexture2D film;
@@ -157,7 +157,6 @@ void loadCinema(void)
     ageLocation = GetShaderLocation(flame, "age");
     film = LoadRenderTexture(WIDTH, HEIGHT);
     horizon = nightSide();
-    title = LoadTexture("assets/title.png");
     hull = LoadMaterialDefault();
     hull.shader = LoadShaderFromMemory(vertex, fragment);
     basis = GetShaderLocation(hull.shader, "basis");
@@ -174,7 +173,6 @@ void unloadCinema(void)
     UnloadTexture(bloom);
     UnloadTexture(noise);
     UnloadTexture(horizon);
-    UnloadTexture(title);
     UnloadShader(grade);
     UnloadShader(flame);
     UnloadRenderTexture(film);
@@ -477,8 +475,8 @@ static void reticle(int x, int y, int w, int h, Color c)
 static void transmission(float t, bool paid)
 {
     int x = 375, y = 137;
-    DrawRectangle(x - 88, y - 92, 176, 184, (Color){5, 22, 25, 224});
-    reticle(x, y, 88, 92, MINT);
+    DrawRectangle(x - 92, y - 92, 184, 184, (Color){5, 22, 25, 224});
+    reticle(x, y, 92, 92, MINT);
     label(paid ? "CONTRACT   /   CLOSED" : "BOUNTY   /   PRIORITY 01", x, 55, 1, MINT, true);
     for (int j = -3; j <= 3; j++)
     {
@@ -1120,7 +1118,6 @@ void drawMovie(void)
         glow(90, 121, 427, 320, (Color){34, 123, 184, 255}, .54f);
         pilot(156, 204, 9.2f, -.063f, 0, false);
         DrawRectangleGradientV(0, 236, WIDTH, 52, BLANK, Fade(black, .8f));
-        DrawTexture(title, 254, 32, WHITE);
     }
     else if (game.waitingForAudio)
     {

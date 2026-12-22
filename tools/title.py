@@ -1,45 +1,245 @@
-"""Draw the title lettering at game resolution. Run with Python and Pillow."""
-from pathlib import Path
+"""Paint the title and interface sprites at 1:1. Requires Pillow."""
+from math import cos, sin
+from random import Random
 
 from PIL import Image, ImageDraw, ImageFilter
 
+from letters import ASSETS, bone, letter, palette
 
-mask = Image.new('L', (234, 64))
+
+rng = Random(107)
+r = rng.randint
+logo = Image.new('RGBA', (256, 96))
+mask = Image.new('L', logo.size)
 pen = ImageDraw.Draw(mask)
 
+# Fan the outer letters out, with the two bowls tucked under their shoulders.
+pen.polygon([(7, 65), (9, 14), (23, 10), (34, 30), (41, 8), (56, 6), (58, 59),
+             (43, 61), (44, 35), (36, 55), (32, 56), (22, 38), (23, 63)], 255)
+pen.polygon([(59, 18), (67, 8), (92, 5), (102, 14), (102, 46), (94, 57),
+             (71, 59), (61, 51)], 255)
+pen.polygon([(75, 23), (78, 20), (85, 19), (88, 22), (88, 42), (85, 45),
+             (78, 46), (75, 43)], 0)
+pen.polygon([(105, 5), (140, 4), (149, 12), (148, 31), (140, 38), (151, 57),
+             (133, 57), (125, 40), (120, 40), (120, 57), (105, 57)], 255)
+pen.polygon([(120, 17), (131, 17), (134, 20), (133, 26), (130, 28), (120, 28)], 0)
+pen.polygon([(153, 5), (185, 7), (194, 16), (193, 29), (187, 34), (195, 40),
+             (194, 53), (186, 61), (153, 58)], 255)
+for y in (18, 38):
+    pen.polygon([(168, y), (177, y+1), (180, y+3), (179, y+8),
+                 (177, y+10), (168, y+9)], 0)
+pen.polygon([(192, 8), (210, 10), (217, 31), (230, 12), (249, 15),
+             (225, 46), (225, 65), (208, 63), (209, 44)], 255)
 
-def stroke(x, points, ink=255):
-    pen.polygon([(x + u + (45-v)//5, v+6) for u, v in points], ink)
+# Knock chunks out of the castings before beveling them.
+for chip in [[(8, 24), (15, 27), (8, 28)], [(25, 34), (21, 43), (18, 45)],
+             [(68, 56), (73, 52), (72, 59)], [(91, 4), (88, 11), (94, 6)],
+             [(100, 34), (110, 30), (104, 35)], [(127, 3), (130, 10), (132, 2)],
+             [(145, 52), (139, 49), (148, 58)], [(168, 60), (171, 53), (174, 62)],
+             [(196, 48), (190, 48), (196, 45)], [(212, 19), (207, 22), (214, 21)],
+             [(228, 43), (222, 42), (230, 39)]]:
+    pen.polygon(chip, 0)
+for i in range(90):
+    x, y = r(7, 248), r(4, 64)
+    if not mask.getpixel((x, y)):
+        pen.line((x, y, x+r(-3, 3), y+r(-2, 2)), 0, r(1, 2))
+
+face = palette('ffffdf fff5a9 ffdb65 ffb632 fd8522 ec5219 b93618 822420 461921 1d111a')
+steel = palette('fff5c3 eca053 d55628 8b3530 541f2b 33202c 1b1420 090b15')
 
 
-stroke(6, [(0, 0), (12, 0), (21, 17), (30, 0), (42, 0), (42, 44),
-           (31, 44), (31, 20), (22, 36), (20, 36), (11, 20), (11, 44), (0, 44)])
-stroke(52, [(0, 7), (7, 0), (30, 0), (37, 7), (37, 37), (30, 44), (7, 44), (0, 37)])
-stroke(52, [(12, 12), (14, 10), (23, 10), (25, 12), (25, 32), (23, 34), (14, 34), (12, 32)], 0)
-stroke(93, [(0, 0), (31, 0), (38, 7), (38, 22), (31, 28), (39, 44),
-            (25, 44), (18, 30), (12, 30), (12, 44), (0, 44)])
-stroke(93, [(12, 10), (24, 10), (26, 12), (26, 18), (24, 20), (12, 20)], 0)
-stroke(136, [(0, 0), (30, 0), (37, 7), (37, 17), (32, 21), (38, 26),
-             (38, 37), (31, 44), (0, 44)])
-for y in (9, 26):
-    stroke(136, [(12, y), (23, y), (25, y+2), (25, y+7), (23, y+9), (12, y+9)], 0)
-stroke(176, [(0, 0), (14, 0), (21, 15), (29, 0), (42, 0), (27, 28), (27, 44), (15, 44), (15, 28)])
+def surround(radius, drop, color):
+    edge = mask.filter(ImageFilter.MaxFilter(2*radius+1))
+    logo.paste(color, (0, drop, logo.width, logo.height+drop), edge)
 
-title = Image.new('RGBA', mask.size)
-for radius, drop, color in [(5, 6, '#101327'), (4, 0, '#101327'), (3, 5, '#a33822'),
-                            (2, 4, '#661e26'), (2, 0, '#351624')]:
-    title.paste(color, (0, drop, title.width, title.height+drop), mask.filter(ImageFilter.MaxFilter(2*radius+1)))
 
-for y in range(6, 51):
-    paint = next(color for edge, color in [(9, '#fff8cb'), (15, '#ffe780'), (24, '#ffcd45'),
-                                           (27, '#ffb02c'), (29, '#ff6521'), (39, '#ff8123'),
-                                           (46, '#ff9e26'), (51, '#ffbe37')] if y < edge)
-    for x in range(title.width):
-        if mask.getpixel((x, y)):
-            color = paint
-            if not mask.getpixel((x+1, y+2)):
-                color = '#dd4116'
-            elif not mask.getpixel((x-1, y-2)):
-                color = '#fffbc7'
-            title.putpixel((x, y), (*bytes.fromhex(color[1:]), 255))
-title.save(Path(__file__).resolve().parents[1] / 'assets/title.png', optimize=True)
+# Black silhouette, red cast iron sides and a broken brass lip.
+surround(4, 7, steel[7])
+surround(4, 0, steel[7])
+surround(3, 6, steel[3])
+surround(3, 4, steel[4])
+surround(3, 1, steel[2])
+surround(2, 0, steel[6])
+edge = mask.filter(ImageFilter.MaxFilter(5)).load()
+ink, pixels = mask.load(), logo.load()
+for y in range(4, 74):
+    for x in range(3, 253):
+        if edge[x, y-4] and not edge[x, y]:
+            # Light on the vertical flanks of the extrusion.
+            side = 3 if not edge[x-1, y-4] else 4 if edge[x+2, y-4] else 5
+            pixels[x, y] = steel[side + (r(0, 7) == 0)]
+        if not ink[x, y]:
+            continue
+        # A dirty, broken band of ochre paint follows the arch of the word.
+        height = y - .00063*(x-128)**2 + 1.5*sin(x*.32) + r(-2, 2)
+        tone = 1 if height < 16 else 2 if height < 29 else 3 if height < 39 else 4 if height < 50 else 5
+        if not ink[x, y-1] or not ink[x-1, y]:
+            tone = 0 if y < 38 else 1
+        elif not ink[x, y+1] or not ink[x+1, y]:
+            tone = 7
+        elif not ink[x+2, y+3]:
+            tone = 5 if y < 33 else 6
+        elif not ink[x-2, y-2]:
+            tone = 1 if y < 40 else 2
+        elif r(0, 12) == 0:
+            tone += r(-1, 1)
+        pixels[x, y] = face[tone]
+
+# Wear in clusters, with a fleck of exposed metal on the lower edge.
+for i in range(260):
+    x, y = r(8, 247), r(7, 62)
+    for j in range(r(1, 5)):
+        u, v = x+r(-2, 2), y+r(-1, 1)
+        if ink[u, v] and ink[u, v+1]:
+            pixels[u, v] = face[r(4, 7) if i % 4 == 0 else r(2, 4)]
+            if j == 1:
+                pixels[u, v+1] = face[1]
+
+draw = ImageDraw.Draw(logo)
+for x, y, length in [(12, 57, 8), (49, 26, 6), (64, 34, 4), (91, 45, 9),
+                     (108, 27, 8), (133, 17, 7), (154, 43, 12), (207, 28, 4), (218, 58, 7)]:
+    for j in range(length):
+        u, v = x+j, y-j*2//3
+        if ink[u, v] and ink[u, v+1]:
+            pixels[u, v] = face[6 if j < length*.6 else 4]
+            pixels[u, v+1] = face[0]
+
+
+def impact(x, y, size):
+    for j in range(7):
+        a = j*.91
+        dx, dy = round(size*cos(a)), round(size*sin(a))
+        draw.line((x, y, x+dx, y+dy, x+2*dx+r(-2, 2), y+2*dy+r(-1, 1)), face[7])
+    for radius, drop, tone in [(size, 1, 0), (size, -1, 6), (size-1, 0, 9)]:
+        draw.ellipse((x-radius, y-radius+drop, x+radius, y+radius+drop), face[tone])
+    draw.line((x-1, y+1, x+1, y+1), face[8])
+
+
+impact(18, 19, 3)
+impact(187, 41, 2)
+impact(233, 22, 3)
+
+# The subtitle sits on a winged, enameled unit badge.
+for side in [-1, 1]:
+    for j in range(3):
+        x, y = 110-j*10, 70+j*6
+        for pad, color in [(2, steel[7]), (0, steel[2])]:
+            draw.polygon([(128+side*u, v) for u, v in
+                          [(60, y-pad), (x+pad*2, y-pad), (x-7+pad*2, y+4+pad), (60, y+4+pad)]], color)
+        draw.line((128+side*64, y, 128+side*(x-1), y), steel[1])
+        draw.line((128+side*64, y+4, 128+side*(x-7), y+4), steel[4])
+        for i in range(6):
+            draw.point((128+side*r(73, x-6), y+r(1, 3)), steel[r(1, 4)])
+for inset, color in [(0, steel[7]), (2, steel[3]), (3, steel[2]), (4, steel[6])]:
+    w, h = 75-inset, 15-inset
+    draw.polygon([(128-w, 78-h), (128+w, 78-h), (128+w-6, 78+h), (128-w+6, 78+h)], color)
+for x in (63, 193):
+    draw.ellipse((x-2, 76, x+2, 80), steel[4])
+    draw.ellipse((x-2, 75, x+1, 78), steel[1])
+    draw.point((x-1, 76), steel[0])
+for i in range(24):
+    x, y = r(60, 195), rng.choice([66, 67, 89])
+    draw.line((x, y, x+r(0, 3), y), steel[r(1, 6)])
+
+subtitle = [letter(c, 2, bone) if c != ' ' else None for c in 'THE ALIEN']
+x = 128 - sum(g.width if g else 8 for g in subtitle)//2
+for glyph in subtitle:
+    if glyph:
+        logo.alpha_composite(glyph, (x, 69))
+    x += glyph.width if glyph else 8
+
+
+def swipe():
+    """Dry brush running out of red paint at both ends of a stroke."""
+    paint = Image.new('RGBA', (256, 36))
+    brush = ImageDraw.Draw(paint)
+    red = palette('401620 641823 8d1b20 b72a1e d64422 f96a23')
+    for y in range(3, 34):
+        rim = abs(18-y)
+        x0 = r(4, 33) + max(0, rim-10)*5
+        x1 = r(204, 235) - max(0, rim-10)*5
+        shade = 0 if y > 29 else 3 if y < 7 else 2
+        brush.line((x0, y+2, x1, y-2), red[shade])
+        for _ in range(6):
+            x = r(x0, x1-17)
+            brush.line((x, y, x+r(1, 17), y), red[shade+r(0, 1)])
+    for i in range(70):
+        x, y = r(8, 211), r(3, 32)
+        if x < 42 or x > 176 or y < 7 or y > 28:
+            brush.line((x, y, x+r(1, 15), y), red[r(2, 5)] if i % 3 else (0, 0, 0, 0))
+    return paint
+
+
+def tracer():
+    sprite = Image.new('RGBA', (40, 16))
+    pen = ImageDraw.Draw(sprite)
+    for j in range(7):
+        y = 5+j
+        pen.line((r(6, 12), y, 19, y), face[2+abs(3-j)])
+    pen.polygon([(12, 1), (29, 1), (39, 7), (39, 9), (29, 15), (12, 15)], steel[7])
+    for y, shade in enumerate((5, 2, 0, 1, 2, 3, 3, 4, 5, 6, 7), 3):
+        end = 37-abs(y-8)*2
+        pen.line((14, y, end, y), face[shade])
+        for x in (16, 25):
+            pen.line((x, y, x+1, y), steel[min(6, shade)])
+            pen.point((x+2, y), steel[6])
+    return sprite
+
+
+def casting(colors):
+    """Seventeen-pixel frame with eight fixed pixels on either side of the stretch."""
+    sprite = Image.new('RGBA', (17, 17))
+    pen = ImageDraw.Draw(sprite)
+    dark, side, base, rim, shine, chip = palette(colors)
+    pen.polygon([(3, 0), (13, 0), (16, 3), (16, 13), (13, 16), (3, 16),
+                 (0, 13), (0, 3)], dark)
+    pen.polygon([(3, 1), (13, 1), (15, 3), (15, 12), (13, 14), (3, 14),
+                 (1, 12), (1, 3)], side)
+    pen.polygon([(3, 2), (13, 2), (14, 3), (14, 11), (12, 13), (4, 13),
+                 (2, 11), (2, 3)], base)
+    pen.line((1, 11, 1, 3, 3, 1, 13, 1, 15, 3), rim)
+    pen.line((1, 5, 1, 3, 3, 1, 6, 1), shine)
+    pen.line((9, 14, 13, 14, 15, 12), chip)
+    for x, y in [(4, 2), (11, 1), (14, 5), (2, 9), (3, 11), (10, 13), (5, 12)]:
+        pen.point((x, y), side)
+    pen.point((12, 1), shine)
+    pen.point((13, 12), rim)
+    return sprite
+
+
+def icon(kind):
+    sprite = Image.new('RGBA', (20, 16))
+    pen = ImageDraw.Draw(sprite)
+    if kind == 'pause':
+        for x in (5, 12):
+            pen.rectangle((x, 2, x+3, 12), bone[2])
+            pen.line((x, 12, x+3, 12), bone[5])
+            pen.line((x, 3, x+3, 3), bone[0])
+            pen.line((x+3, 4, x+3, 11), bone[4])
+    else:
+        pen.polygon([(2, 5), (5, 5), (9, 2), (10, 2), (10, 13), (9, 13), (5, 10), (2, 10)], bone[2])
+        pen.line((2, 5, 5, 5, 9, 2), bone[0])
+        pen.line((2, 10, 5, 10, 9, 13), bone[5])
+        pen.line((5, 6, 5, 9), bone[4])
+        if kind == 'mute':
+            for width, color in [(3, steel[7]), (1, '#ff7042')]:
+                for start, end in [(5, 10), (10, 5)]:
+                    pen.line((13, start, 18, end), color, width)
+            pen.rectangle((15, 7, 16, 8), '#ffb452')
+        else:
+            pen.line((13, 5, 14, 6, 14, 9, 13, 10), '#9aebbb')
+            pen.line((15, 3, 17, 5, 17, 10, 15, 12), '#76ba96')
+    return sprite
+
+
+sheet = Image.new('RGBA', (256, 149))
+sheet.paste(logo, (0, 0))
+sheet.paste(swipe(), (0, 96))
+sheet.paste(tracer(), (0, 132))
+for i, kind in enumerate(['speaker', 'mute', 'pause']):
+    sheet.paste(icon(kind), (40+i*20, 132))
+for i, ramp in enumerate(['0b0c12 202022 3a3b32 716c57 b49f72 534938',
+                          '180e17 792718 b94419 ed8225 ffd462 c05b1d',
+                          '0a0c11 24221f 11130ff0 594f39 9e8960 43382b']):
+    sheet.paste(casting(ramp), (100+i*17, 132))
+sheet.save(ASSETS/'title.png', optimize=True)

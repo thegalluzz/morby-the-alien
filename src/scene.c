@@ -8,7 +8,6 @@ static RenderTexture2D actors, canvas;
 static Material paint;
 static int origin, scale, rotation, effect, shadow;
 static float cam, bump;
-static unsigned char *font;
 static const char *vertex =
     VERT "attribute vec3 vertexPosition,vertexNormal; attribute vec4 vertexColor;"
          "uniform vec3 origin, scale; uniform vec2 rot;"
@@ -82,10 +81,7 @@ void loadScene(void)
     loadCast("assets/campaign.bin", GATOR, PRISON);
     loadCast("assets/starbase.bin", PRISON, COCKPIT);
     loadCast("assets/cinema.bin", COCKPIT, MESH_COUNT);
-    int bytes = 0;
-    font = LoadFileData("assets/font.bin", &bytes);
-    if (bytes != 128 * 7)
-        TraceLog(LOG_FATAL, "Missing arcade font");
+    loadUI();
     const char *files[] = {"assets/marsh.png", "assets/starbase.png", "assets/boneyard.png",
                            "assets/inferno.png"};
     for (int i = 0; i < STAGES; i++)
@@ -107,7 +103,7 @@ void unloadScene(void)
     for (int i = 0; i < MESH_COUNT; i++)
         UnloadMesh(cast[i]);
     UnloadMaterial(paint);
-    UnloadFileData(font);
+    unloadUI();
     for (int i = 0; i < STAGES; i++)
         UnloadTexture(scenery[i]);
     unloadCinema();
@@ -370,41 +366,6 @@ static void terrain(void)
     endModels();
 }
 
-void label(const char *text, int x, int y, int size, Color color, bool center)
-{
-    if (center)
-        x -= ((int)strlen(text) * 6 - 1) * size / 2;
-    for (; *text; text++, x += 6 * size)
-    {
-        static const unsigned char percent[] = {25, 26, 2, 4, 8, 11, 19};
-        static const unsigned char dot[] = {0, 0, 0, 0, 0, 12, 12};
-        static const unsigned char comma[] = {0, 0, 0, 0, 0, 12, 8};
-        static const unsigned char apostrophe[] = {12, 12, 8, 0, 0, 0, 0};
-        const unsigned char *glyph = *text == '%'    ? percent
-                                     : *text == '.'  ? dot
-                                     : *text == ','  ? comma
-                                     : *text == '\'' ? apostrophe
-                                                     : font + (*text & 127) * 7;
-        for (int border = 1; border >= 0; border--)
-            for (int row = 0; row < 7; row++)
-            {
-                Color shade = border ? INK : color;
-                if (!border && size > 1 && row > 3 && color.g == 187)
-                    shade = (Color){255, 132, 32, 255};
-                for (int col = 0; col < 5; col++)
-                {
-                    if (!(glyph[row] & (16 >> col)))
-                        continue;
-                    int first = col;
-                    while (col < 4 && (glyph[row] & (8 >> col)))
-                        col++;
-                    DrawRectangle(x + first * size - border, y + row * size - border,
-                                  (col - first + 1) * size + 2 * border + (size > 1),
-                                  size + 3 * border + (size > 1), shade);
-                }
-            }
-    }
-}
 static void part(int id, float x, float y, float z, float size, float angle)
 {
     const ModelId shape[] = {CELL, GYRO, DRIVE};

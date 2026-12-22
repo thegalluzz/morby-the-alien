@@ -243,6 +243,8 @@ void unloadAudio(void);
 void loadScene(void);
 void unloadScene(void);
 void drawScene(void);
+void loadUI(void);
+void unloadUI(void);
 void drawUI(void);
 void initInput(void);
 void label(const char *text, int x, int y, int size, Color color, bool center);
