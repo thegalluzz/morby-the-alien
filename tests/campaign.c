@@ -1,4 +1,4 @@
-#include "floodgate.h"
+#include "audio.h"
 #include <assert.h>
 #include <stdio.h>
 
@@ -6,10 +6,56 @@
 Settings settings = {.volume = DEFAULT_VOLUME};
 
 static const float step = 1.f / 120;
+static void checkOpening(void)
+{
+    float buffer[2 * 1024];
+    initMixer();
+    resetGame(BRIEFING);
+    updateAudio();
+    for (int i = 0; i < 120; i++)
+        tick((Input){0}, step);
+    assert(game.mode == BRIEFING);
+    beginIntro(true);
+    updateAudio();
+    for (int i = 0; i < 120; i++)
+        tick((Input){0}, step);
+    assert(game.waitingForAudio && game.scene == 0);
+    mixAudio(buffer, 1024);
+    updateAudio();
+    assert(!game.waitingForAudio && game.scene == 0);
+    float peak = 0, stereo = 0;
+    for (int i = 0; i < 2048; i += 2)
+    {
+        peak = fmaxf(peak, fabsf(buffer[i]));
+        stereo += fabsf(buffer[i] - buffer[i + 1]);
+    }
+    assert(peak > .04f && stereo > .1f);
+    finishMovie();
+    updateAudio();
+    assert(game.mode == PLAY && game.remaining == mission()->seconds);
+    settings.muted = true;
+    beginIntro(false);
+    assert(!game.waitingForAudio);
+}
+
+static void simulate(Input input)
+{
+    static int remainder;
+    tick(input, step);
+    updateAudio();
+    float buffer[2 * (RATE / 120 + 1)];
+    remainder += RATE;
+    int frames = remainder / 120;
+    remainder %= 120;
+    mixAudio(buffer, frames);
+    for (int i = 0; i < 2 * frames; i++)
+        assert(isfinite(buffer[i]) && fabsf(buffer[i]) < 1.f);
+}
+
 static void waitUntil(Mode mode, int seconds)
 {
     for (int i = 0; i < seconds * 120 && game.mode != mode; i++)
-        tick((Input){0}, step);
+        simulate((Input){0});
     assert(game.mode == mode);
 }
 
@@ -55,7 +101,7 @@ static void runStage(Stage stage, int score)
                 }
             }
         }
-        tick(input, step);
+        simulate(input);
         assert(game.time < mission()->seconds + 16);
     }
     assert(game.mode != LOST && game.score > score && boss()->hp <= 0);
@@ -82,19 +128,21 @@ static void runStage(Stage stage, int score)
 
 int main(void)
 {
-    resetGame(INTRO);
+    checkOpening();
     waitUntil(BRIEFING, 29);
+    settings.muted = false;
     resetGame(PRACTICE);
     for (int i = 0; i < 600 && game.mode == PRACTICE; i++)
-        tick((Input){.dir = 1, .fire = true, .jump = game.lesson == 1}, step);
+        simulate((Input){.dir = 1, .fire = true, .jump = game.lesson == 1});
     assert(game.mode == TRAINED);
     startStage(STARBASE, 3200);
+    game.beforePause = game.mode;
     game.mode = PAUSE;
-    tick((Input){.dir = 1}, step);
+    simulate((Input){.dir = 1});
     assert(game.scene == 0 && game.remaining == mission()->seconds);
     game.mode = PLAY;
     game.remaining = step;
-    tick((Input){0}, step);
+    simulate((Input){0});
     assert(game.mode == LOST);
     startStage(game.stage, game.entryScore);
     assert(game.stage == STARBASE && game.score == 3200 && game.relays == 0);
@@ -104,5 +152,6 @@ int main(void)
         runStage(i, total);
         total = game.score;
     }
+    freeMixer();
     return 0;
 }
