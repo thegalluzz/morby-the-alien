@@ -2,9 +2,9 @@
 
 A side-scrolling shooter inspired by *Metal Slug*, written in C with [raylib](https://www.raylib.com/).
 
-Morby has crash-landed on a hostile planet. Defeat the Warden, recover three missing ship parts, and repair the ship to escape.
+Morby is a bounty hunter on the trail of Overlord Vark. Survive the crash at Floodgate, escape the Starbase, and follow the bounty through the Boneyard to Inferno.
 
-<img src="docs/causeway.png" alt="Morby fighting across the jungle causeway" width="49%"> <img src="docs/warden.png" alt="Morby facing the Warden at the floodgate" width="49%">
+![Morby facing the Warden, the Jailor, the Scrap King and Overlord Vark](docs/campaign.jpg)
 
 ## Build and play
 
@@ -17,10 +17,10 @@ Run these commands from the repository root with GNU Make. The raylib headers an
 
 Move with **A/D**, aim up with **W**, crouch with **S**, and jump with **Space**. Hold **J** to fire or hold the left mouse button to aim and fire. Press **K** to throw a bomb and **P** to pause.
 
-Choose **Tutorial** from the main menu to practice. Touch controls are available on mobile.
+Choose **Tutorial** to practice. Use **E** to repair and launch, **Enter** to continue, and **R** to replay a [cutscene](docs/cinematics.jpg) from the briefing or mission clear screen. Touch controls are available on mobile.
 
 ## 3D models
 
-The characters and foreground props were made in [Blender](assets/Floodgate.blend). Raylib renders them from the side against 2D backgrounds.
+The [original models](assets/Floodgate.blend) and [campaign models](assets/Campaign.blend) were made in Blender. Raylib renders them against 2D backgrounds.
 
 ![Blender render of Morby, a guard, a drone, and the Warden](docs/models.png)
