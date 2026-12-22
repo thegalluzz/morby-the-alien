@@ -336,8 +336,9 @@ part('kestrel')
 orb(0, 0, 0, 52, 19, 15, iron)
 orb(8, 5, 0, 42, 16, 15, khaki)
 orb(9, 15, 0, 22, 14, 14, dark)
-orb(10, 16, 0, 20, 11, 14, '347e88')
-orb(13, 22, 1, 13, 5, 10, shell, -12)
+# Keep the tinted canopy proud of the dark gasket on both sides.
+orb(10, 17, 0, 20, 13, 15, '347e88')
+orb(13, 23, 1, 13, 6, 12, shell, -12)
 for s in sides:
     rock(-10, -4, s*26, 29, 5, 31, khaki, 3, s*8)
     box(-31, 14, s*7, 6, 19, 2, rust, 31)

@@ -21,20 +21,25 @@ static float clockTime;
 static const Color black = {5, 7, 14, 255};
 static const Color ice = {63, 225, 255, 255};
 
+// The cinematic lens looks down -Z at z=0. Raylib's default near plane (.01)
+// puts the entire ship in a few depth bins hundreds of units out. Keep the
+// perspective divide, but put the near plane halfway to the focal plane.
 static const char *vertex = VERT "attribute vec3 vertexPosition,vertexNormal;attribute vec4 vertexColor;"
-                                 "uniform mat4 mvp,basis;varying vec3 rgb,norm,p;"
+                                 "uniform mat4 mvp,basis;varying vec3 rgb,norm,p;varying float detail;"
                                  "void main(){rgb=vertexColor.rgb;p=vertexPosition;"
-                                 "norm=mat3(basis)*vertexNormal;gl_Position=mvp*vec4(p,1.);}";
+                                 "detail=smoothstep(1.5,6.,length(basis[0].xyz));"
+                                 "norm=mat3(basis)*vertexNormal;gl_Position=mvp*vec4(p,1.);"
+                                 "gl_Position.z=-(basis*vec4(p,1.)).z;}";
 static const char *fragment =
-    FRAG "varying vec3 rgb,norm,p;uniform vec3 light;"
+    FRAG "varying vec3 rgb,norm,p;uniform vec3 light;varying float detail;"
          "float dust(vec3 v){v=fract(v*vec3(.1031,.103,.0973));"
          "v+=dot(v,v.yzx+33.33);return fract((v.x+v.y)*v.z);}"
          "void main(){vec3 n=normalize(norm);"
          "float k=dot(n,normalize(vec3(.63,.89,.28)));"
-         "float rim=pow(1.-abs(n.z),2.);"
+         "float rim=1.-abs(n.z);rim*=rim;"
          "float grit=dust(floor(p*4.))-.5;float wear=dust(floor(p*1.35))-.5;"
-         "vec3 paint=rgb*(1.+.26*grit+.18*wear);"
-         "vec3 c=paint*(vec3(.27,.4,.54)+vec3(1.13,.97,.74)*max(0.,floor(k*7.)/7.));"
+         "vec3 paint=rgb*(1.+(.05+.21*detail)*grit+(.08+.10*detail)*wear);"
+         "vec3 c=paint*(vec3(.27,.4,.54)+vec3(1.13,.97,.74)*max(0.,k-.07));"
          "c+=vec3(.99,.75,.44)*smoothstep(.77,1.,k)*.32;"
          "c+=rim*(vec3(.13,.5,.74)+max(0.,k)*vec3(1.,.6,.19));"
          "c+=vec3(.34,.75,.96)*max(0.,-n.x-.52)*.58;"
@@ -269,7 +274,7 @@ static void craft(ModelId id, float x, float y, float size, float pitch, float y
             DrawLineEx(a, (Vector2){a.x + (b.x - a.x) * j / 10, a.y + (b.y - a.y) * j / 10}, size * (7 - j),
                        Fade(CREAM, .66f));
     }
-    beginCast(1.14f, 0, 0);
+    beginCast(.97f, 0, 0);
     render(id, m);
     endCast();
 }
