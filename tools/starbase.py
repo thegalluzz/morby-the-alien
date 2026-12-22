@@ -1,75 +1,15 @@
 """Build the prison carrier and its two sliding bay doors in a fresh Blender:
 blender -b --factory-startup --python-exit-code 1 -P tools/starbase.py
 """
-import struct
+import sys
 from pathlib import Path
 
 import bpy
 
-root = Path(__file__).resolve().parents[1] / 'assets'
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from geometry import box, plate, save, section
+
 bpy.ops.wm.read_factory_settings(use_empty=True)
-scene = bpy.context.scene
-materials, sections = {}, []
-
-# Local coordinates are right, up, toward the camera. All dimensions below
-# are full sizes. The hull and doors share one origin, including in Blender.
-def section(name):
-    global pieces
-    collection = bpy.data.collections.new(name)
-    scene.collection.children.link(collection)
-    pieces = []
-    sections.append((collection, pieces))
-
-
-def solid(name, points, faces, color):
-    mesh = bpy.data.meshes.new(name)
-    mesh.from_pydata([(x, -z, y) for x, y, z in points], [], faces)
-    mesh.update()
-    obj = bpy.data.objects.new(name, mesh)
-    sections[-1][0].objects.link(obj)
-    if color not in materials:
-        mat = bpy.data.materials.new(color)
-        mat.use_nodes = True
-        rgba = tuple((v / 255) ** 2.2 for v in bytes.fromhex(color)) + (1,)
-        bsdf = next(n for n in mat.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
-        bsdf.inputs['Base Color'].default_value = rgba
-        mat.diffuse_color = rgba
-        materials[color] = mat
-    mesh.materials.append(materials[color])
-    pieces.append((obj, color))
-
-
-def plate(name, outline, z, depth, color, lip=0):
-    """Extrude a flat silhouette with an optional bevel at the front."""
-    n = len(outline)
-    area = sum(x * outline[(i+1) % n][1] - y * outline[(i+1) % n][0]
-               for i, (x, y) in enumerate(outline))
-    if area < 0:
-        outline = outline[::-1]
-    points = [(x, y, z-depth) for x, y in outline]
-    points.extend((x, y, z-lip) for x, y in outline)
-    if lip:
-        midx = sum(x for x, _ in outline) / n
-        midy = sum(y for _, y in outline) / n
-        points.extend((x + (lip if x < midx else -lip), y + (lip if y < midy else -lip), z)
-                      for x, y in outline)
-    front = len(points) - n
-    faces = [list(reversed(range(n))), list(range(front, front+n))]
-    for j in range(0, front, n):
-        for i in range(n):
-            a, b = j + i, j + (i + 1) % n
-            faces.append((a, b, b+n, a+n))
-    solid(name, points, faces, color)
-
-
-def box(name, x, y, z, w, h, depth, color, cut=0, lip=0):
-    l, r, b, t = x-w/2, x+w/2, y-h/2, y+h/2
-    outline = [(l, b), (r, b), (r, t), (l, t)]
-    if cut:
-        outline = [(l+cut, b), (r-cut, b), (r, b+cut), (r, t-cut),
-                   (r-cut, t), (l+cut, t), (l, t-cut), (l, b+cut)]
-    plate(name, outline, z, depth, color, lip)
-
 
 ink, seam, shadow, blue = '111526', '202338', '30364e', '414d69'
 navy, armor, light, silver = '536480', '70869c', '99b0bc', 'd4d7c7'
@@ -229,7 +169,7 @@ for s in (-1, 1):
 
 # Interior set. The windows are open geometry, with stars visible beyond
 # them in the game. Keep this collection beside the ship in the .blend.
-section('04  •  Impound deck')
+section('04  •  Impound deck', 810)
 box('Overhead', 0, 130, -70, 920, 88, 52, shadow)
 box('Upper lip', 0, 91, -64, 920, 14, 46, navy)
 box('Lower bulkhead', 0, -81, -83, 920, 96, 40, shadow)
@@ -281,27 +221,4 @@ box('Three', 77, 38, -4, 4, 24, 2, ivory)
 for y in (26, 38, 50):
     box('Three', 70, y, -4, 16, 4, 2, ivory)
 
-# Match the packed flat-shaded mesh format read by loadCast in scene.c.
-stream = bytearray()
-for collection, objects in sections:
-    vertices, indices = {}, []
-    for obj, tint in objects:
-        mesh = obj.data
-        mesh.calc_loop_triangles()
-        for tri in mesh.loop_triangles:
-            a, b, c = tri.normal
-            for i in tri.vertices:
-                x, y, z = mesh.vertices[i].co
-                v = struct.pack('<3h3b', round(x*16), round(z*16), round(-y*16),
-                                round(a*127), round(c*127), round(-b*127)) + bytes.fromhex(tint)
-                indices.append(vertices.setdefault(v, len(vertices)))
-    stream.extend(struct.pack('<HH', len(vertices), len(indices)))
-    stream.extend(b''.join(vertices))
-    stream.extend(struct.pack(f'<{len(indices)}H', *indices))
-    print(collection.name, len(vertices), 'vertices,', len(indices)//3, 'triangles')
-    if collection == sections[-1][0]:
-        for obj, tint in objects:
-            obj.location.x = 810
-(root / 'starbase.bin').write_bytes(stream)
-bpy.context.preferences.filepaths.save_version = 0
-bpy.ops.wm.save_as_mainfile(filepath=str(root / 'Starbase.blend'), compress=True)
+save('Starbase')

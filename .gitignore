@@ -12,3 +12,4 @@
 /builds/web/*
 /builds/windows/*
 /builds/art/
+__pycache__/
