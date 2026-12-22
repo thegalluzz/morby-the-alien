@@ -80,7 +80,8 @@ static void loadCast(const char *file, int first, int end)
 void loadScene(void)
 {
     loadCast("assets/cast.bin", SCOUT, GATOR);
-    loadCast("assets/campaign.bin", GATOR, MESH_COUNT);
+    loadCast("assets/campaign.bin", GATOR, PRISON);
+    loadCast("assets/starbase.bin", PRISON, MESH_COUNT);
     int bytes = 0;
     font = LoadFileData("assets/font.bin", &bytes);
     if (bytes != 128 * 7)

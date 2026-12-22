@@ -1,21 +1,20 @@
 #include "models.h"
 
-// Frame the shots in the HUD's logical coordinates, with twice the pixel density.
+// Keep the same pixel grid for gameplay, the film and its titles.
 enum
 {
     ORBIT,
     PIT,
     CANOPY,
-    CROWN,
     PLATES
 };
-static Texture2D plate[PLATES], bloom, noise;
+static Texture2D plate[PLATES], bloom, noise, horizon;
 static Shader grade, flame;
 static int ageLocation;
 static RenderTexture2D film;
-static Material hull;
-static int basis, light;
-static const Camera2D frame = {.zoom = 2};
+static Material hull, station;
+static int basis, light, dockBasis, power;
+static const Camera2D frame = {.zoom = 1};
 static Camera3D lens;
 static float clockTime;
 static const Color black = {5, 7, 14, 255};
@@ -50,6 +49,27 @@ static const char *fragment =
          "*(.85+.17*sin(gl_FragCoord.y*2.)),light.z);"
          "gl_FragColor=vec4(c,1.);}";
 
+// Painted steel, with independent circuits for the amber windows, red
+// navigation lights and the blue coils behind the blast doors.
+static const char *dockFragment =
+    FRAG "varying vec3 rgb,norm,p;uniform vec3 power;"
+         "void main(){vec3 n=normalize(norm);"
+         "float k=max(0.,dot(n,vec3(-.57,.76,.31)));"
+         "float edge=abs(p.x);float under=max(0.,-n.y);"
+         "float seam=min(abs(edge-59.),abs(edge-149.));"
+         "float ao=.76+.24*smoothstep(0.,26.,seam);"
+         "ao*=.7+.3*smoothstep(-36.,47.,p.z);"
+         "vec3 c=rgb*(.48+1.23*k)*ao+vec3(.025,.065,.12)*under;"
+         "c+=vec3(.06,.13,.16)*max(0.,-n.x)*(.5+under);"
+         "c+=vec3(.19,.17,.14)*smoothstep(.69,.93,k);"
+         "c+=vec3(.07,.08,.105)*smoothstep(8.,30.,p.y);"
+         "c=mix(vec3(.019,.028,.067),c,power.x);"
+         "c+=vec3(.01,.13,.18)*power.z*max(0.,1.-length(vec2(p.x,p.y+31.))*.016);"
+         "if(rgb.r>.99){float on=smoothstep(abs(p.x)-4.,abs(p.x)+4.,power.y*236.-8.);"
+         "c=mix(vec3(.05,.037,.06),rgb.g<.3?vec3(1.,.15,.07):vec3(1.,.76,.29),on);}"
+         "if(rgb.b>.99)c=mix(vec3(.08,.27,.39),vec3(.55,1.,1.),power.z);"
+         "gl_FragColor=vec4(c,1.);}";
+
 #ifdef PLATFORM_WEB
 #define SAMPLE ""
 #else
@@ -80,9 +100,46 @@ static const char *fireball =
                 "c=mix(c,vec3(1.,1.,.85),smoothstep(.51,.81,hot));"
                 "gl_FragColor=vec4(c,mask*(1.-smoothstep(.97,1.8,age)));}";
 
+// Low orbit: a stepped atmospheric rim and cloud bands on the night side.
+// The sky scrolls separately from two star layers and the foreground models.
+static Texture2D nightSide(void)
+{
+    static const Color sky[] = {{6, 9, 23, 255}, {9, 14, 33, 255}, {14, 21, 46, 255},
+                                {20, 29, 59, 255}, {28, 38, 72, 255}, {38, 48, 85, 255}};
+    Image img = GenImageColor(576, 320, black);
+    for (int x = 0; x < img.width; x++)
+    {
+        float edge = 181 + .17f * x + .00093f * x * x;
+        for (int y = 0; y < img.height; y++)
+        {
+            float d = y - edge;
+            float hatch = (x + y) % 2 ? .14f : -.14f;
+            float tone = (y + 60 - .17f * x + 17 * sinf(.019f * x)) / 54;
+            Color c = sky[(int)limit(tone + hatch, 0, 5)];
+            if (d > -12)
+            {
+                float band = d + 2.4f * sinf(x * .07f + y * .3f) + sinf(x * .27f);
+                c = d < -6 ? (Color){32, 63, 107, 255}
+                    : d < -3 ? (Color){35, 109, 166, 255}
+                    : d < -1 ? (Color){65, 182, 208, 255}
+                    : d < 1  ? (Color){177, 235, 224, 255}
+                    : d < 5  ? (Color){58, 145, 174, 255}
+                    : band < 11 ? (Color){33, 91, 131, 255}
+                    : band < 21 ? (Color){23, 61, 99, 255}
+                    : band < 37 ? (Color){17, 40, 74, 255}
+                                : (Color){12, 24, 50, 255};
+            }
+            ImageDrawPixel(&img, x, y, c);
+        }
+    }
+    Texture2D tex = LoadTextureFromImage(img);
+    UnloadImage(img);
+    return tex;
+}
+
 void loadCinema(void)
 {
-    const char *paths[] = {"assets/orbit.png", "assets/pit.png", "assets/canopy.png", "assets/crown.png"};
+    const char *paths[] = {"assets/orbit.png", "assets/pit.png", "assets/canopy.png"};
     for (int i = 0; i < PLATES; i++)
         plate[i] = LoadTexture(paths[i]);
     Image img = GenImageGradientRadial(96, 96, 0, WHITE, Fade(WHITE, 0));
@@ -96,11 +153,16 @@ void loadCinema(void)
     grade = LoadShaderFromMemory(NULL, finish);
     flame = LoadShaderFromMemory(NULL, fireball);
     ageLocation = GetShaderLocation(flame, "age");
-    film = LoadRenderTexture(WIDTH * 2, HEIGHT * 2);
+    film = LoadRenderTexture(WIDTH, HEIGHT);
+    horizon = nightSide();
     hull = LoadMaterialDefault();
     hull.shader = LoadShaderFromMemory(vertex, fragment);
     basis = GetShaderLocation(hull.shader, "basis");
     light = GetShaderLocation(hull.shader, "light");
+    station = LoadMaterialDefault();
+    station.shader = LoadShaderFromMemory(vertex, dockFragment);
+    dockBasis = GetShaderLocation(station.shader, "basis");
+    power = GetShaderLocation(station.shader, "power");
 }
 
 void unloadCinema(void)
@@ -109,10 +171,12 @@ void unloadCinema(void)
         UnloadTexture(plate[i]);
     UnloadTexture(bloom);
     UnloadTexture(noise);
+    UnloadTexture(horizon);
     UnloadShader(grade);
     UnloadShader(flame);
     UnloadRenderTexture(film);
     UnloadMaterial(hull);
+    UnloadMaterial(station);
 }
 
 typedef struct
@@ -137,7 +201,8 @@ static const Beat hunt[] = {
     {23.37f, CHIRP, 47},  {24.8f, WELD, 381},    {25.6f, SONAR, 371}, {-1}};
 static const Beat capture[] = {
     {.01f, ENGINE, 151}, {2.82f, FLYBY}, {4.52f, BOSS_CALL}, {5.4f, SONAR},
-    {6.5f, SHUTTER}, {6.6f, TRACTOR}, {10, ALARM}, {11, SERVO_DASH, 319},
+    {6.19f, SHUTTER}, {6.48f, SERVO_DASH, 210}, {6.97f, TRACTOR}, {9.8f, SHUTTER},
+    {10, ALARM}, {11, SERVO_DASH, 319},
     {11.6f, FOOT, 398}, {12, FOOT, 386}, {12.4f, FOOT, 374}, {12.8f, SHUTTER, 365}, {-1}};
 static const Beat escape[] = {
     {.01f, ENGINE, 136}, {.45f, BOOM, 193}, {1.4f, BOOM, 361}, {2.25f, BOOM, 68},
@@ -548,6 +613,122 @@ static void opening(float t)
     }
 }
 
+static void darkOrbit(float t)
+{
+    int drift = (int)(t * 6);
+    DrawTexture(horizon, -drift, -7, WHITE);
+    unsigned seed = 173;
+    for (int i = 0; i < 261; i++)
+    {
+        seed = seed * 1664525u + 1013904223u;
+        int x = ((int)(seed >> 16) - (int)(t * (i % 3 ? 1 : 3)) + WIDTH) % WIDTH;
+        int y = (seed & 65535) % HEIGHT;
+        float u = x + drift;
+        if (y > 161 + .17f * u + .00093f * u * u)
+            continue;
+        Color star = i % 4 ? (Color){147, 186, 239, 255} : CREAM;
+        DrawPixel(x, y, Fade(star, .24f + (i % 7) * .1f));
+        if (!(i % 37))
+        {
+            DrawRectangle(x - 1, y, 3, 1, Fade(star, .62f));
+            DrawRectangle(x, y - 2, 1, 5, Fade(star, .51f));
+        }
+    }
+}
+
+static void beginStation(float exposure, float windows, float beam)
+{
+    Vector3 lights = {exposure, windows, beam};
+    EndMode2D();
+    BeginMode3D(lens);
+    SetShaderValue(station.shader, power, &lights, SHADER_UNIFORM_VEC3);
+}
+
+static void stationPart(ModelId id, Matrix m)
+{
+    SetShaderValueMatrix(station.shader, dockBasis, m);
+    DrawMesh(cast[id], station, m);
+}
+
+static Vector2 carrier(Matrix m, float exposure, float windows, float doors, float beam)
+{
+    beginStation(exposure, windows, beam);
+    for (int i = 0; i < 3; i++)
+    {
+        // Slide the doors along the ship's own X axis as the camera banks.
+        Matrix part = m;
+        float x = i == 0 ? 0 : (i == 1 ? -1 : 1) * 35 * doors;
+        part.m12 += x * m.m0;
+        part.m13 += x * m.m1;
+        part.m14 += x * m.m2;
+        stationPart(PRISON + i, part);
+    }
+    endCast();
+    return point(m, 0, -32, 0);
+}
+
+static void beamCone(Vector2 source, float width, float level)
+{
+    Vector2 a = {source.x - width * .4f, source.y}, b = {source.x + width * .4f, source.y};
+    Vector2 c = {source.x - width, 251}, d = {source.x + width, 251};
+    DrawTriangle(a, c, d, Fade(ice, level));
+    DrawTriangle(a, d, b, Fade(ice, level));
+}
+
+static void docking(float u)
+{
+    darkOrbit(2.6f + u);
+    float reveal = ease(u / 1.18f), push = ease((u - 2.1f) / 2.5f);
+    float doors = ease((u - .82f) / .81f) * (1 - ease((u - 4.12f) / .45f));
+    float beam = ease((u - 1.53f) / .26f) * (1 - ease((u - 4) / .42f));
+    float pull = ease((u - 1.91f) / 2.27f);
+    camera(846 - 260 * push);
+    Matrix m = transform(255 + 14 * (1 - reveal), 84 + 28 * reveal - 28 * push, -68,
+                         1.41f - .32f * reveal + .67f * push, .078f - .12f * reveal + .044f * push,
+                         -.42f + u * .113f, -.158f - .26f * push);
+    Vector2 bay = carrier(m, .11f + .89f * reveal, ease((u - .13f) / .96f), doors, beam);
+    if (beam > 0)
+    {
+        beamCone(bay, 69, .14f * beam);
+        beamCone(bay, 49, .19f * beam);
+        beamCone(bay, 26, .12f * beam);
+        for (int i = 0; i < 37; i++)
+        {
+            float v = 1 - fmodf(i * .317f + u * (.56f + .033f * (i % 9)), 1);
+            float x = bay.x + (18 + 34 * v) * sinf(17 * i);
+            float y = bay.y + (250 - bay.y) * v;
+            DrawRectangle(x, y, 1, 2 + i % 6, Fade(MINT, beam * .67f * (1 - v)));
+        }
+        glow(bay.x, bay.y, 128, 58, ice, beam * .79f);
+        glow(bay.x, bay.y, 86, 12, CREAM, beam * .77f);
+    }
+    if (pull < 1)
+    {
+        float x = 151 + (bay.x - 151) * ease(u / 1.84f);
+        float y = 206 + (bay.y - 206) * pull + sinf(u * 7) * 2;
+        float size = (.74f - .22f * reveal) * (1 - .93f * pull);
+        craft(KESTREL, x, y, size, .12f + .46f * pull, .28f + pull, .39f + 2.65f * pull,
+              .8f * (1 - ease((u - 1.5f) * 2)));
+        glow(x, y - size * 15, 103 * size, 45 * size, ice, beam * .5f);
+    }
+}
+
+static void hangar(float t, bool escape)
+{
+    darkOrbit(t);
+    float x = escape ? 365 - 112 * t : 276 - 11 * t;
+    Matrix m = transform(x, 144, -235, 1.34f, 0, .083f - .019f * t, 0);
+    float alarm = .5f + .5f * sinf(t * (escape ? 13 : 6));
+    beginStation(.64f + .12f * alarm, 1, .61f);
+    stationPart(HANGAR, m);
+    endCast();
+    for (int i = -1; i < 2; i++)
+    {
+        Vector2 v = point(m, 60 + 200 * i, 88, -9);
+        glow(v.x, v.y, 94, 60, RED, .27f + .5f * alarm);
+    }
+}
+
 static void tractor(float t)
 {
     if (t < 2.8f)
@@ -559,40 +740,23 @@ static void tractor(float t)
     else if (t < 5.4f)
     {
         float u = t - 2.8f;
-        backdrop(plate[ORBIT], 1.11f, -8 * u, 0, WHITE);
-        craft(KESTREL, 45 + 102 * u, 184 - 22 * u, 1.51f - .25f * u, .14f, .29f, .22f, 1);
-        DrawRectangleGradientH(560 - 295 * ease(u - 1.42f) * 2, 0, 630, 288, BLANK, black);
-        wash(black, ease((u - 1.75f) * 1.3f) * .84f);
+        darkOrbit(u);
+        float eclipse = ease((u - .61f) * .51f);
+        carrier(transform(564 - 282 * eclipse, -211 + 221 * eclipse, -164, 3.1f, -.16f, -.24f, -.23f),
+                .043f, 0, 0, 0);
+        craft(KESTREL, 42 + 103 * u, 185 - 20 * u, 1.53f - .25f * u, .14f, .29f, .22f, 1);
+        wash(black, .52f * ease((u - 1.93f) * 1.5f));
     }
     else if (t < 10)
-    {
-        float u = t - 5.4f, pull = ease((u - 1.35f) / 3);
-        float zoom = 1.65f - .65f * ease(u / 2.5f);
-        backdrop(plate[CROWN], zoom, 0, -18 * (zoom - 1), WHITE);
-        float y = 144 + 42 * zoom - 18 * (zoom - 1);
-        if (u > 1.2f)
-        {
-            float on = ease((u - 1.2f) * 3);
-            DrawTriangle((Vector2){256, y}, (Vector2){184, 289}, (Vector2){328, 289}, Fade(ice, on * .41f));
-            for (int i = 0; i < 19; i++)
-            {
-                float v = fmodf(i * .39f + u * 1.1f, 1);
-                DrawEllipseLines(256, y + 96 * (1 - v), 52 * (1 - v), 8 * (1 - v), Fade(MINT, .49f * v));
-            }
-            glow(256, y, 208, 69, ice, on);
-        }
-        if (pull < 1)
-            craft(KESTREL, 208 + 48 * ease(u / 1.5f), 224 + (y - 224) * pull,
-                  (.31f + .5f * (zoom - 1)) * (1 - pull), .22f + 1.9f * pull, .17f, 1.5f * pull, 1 - pull);
-        glow(256, y, 461, 18, ice, unit(u - 1.2f));
-        wash(black, 1 - u * 2);
-    }
+        docking(t - 5.4f);
     else
     {
         float u = t - 10;
-        backdrop(scenery[STARBASE], 1.36f, 60 - u * 25, -26, (Color){138, 172, 212, 255});
-        beginCast(.84f, 0, 0);
-        piece(SKIFF, 140 - 8 * u, 222, 0, 2.4f, -.04f, .33f, 0);
+        hangar(u, false);
+        float land = ease(u / 1.36f), hullX = 149 - 10 * u;
+        DrawEllipse(hullX, 220, 84 + 23 * land, 10, Fade(black, .32f + .32f * land));
+        beginCast(.78f, .12f + .1f * sinf(u * 6), 0);
+        piece(KESTREL, hullX, 139 + 40 * land, 0, 2.08f, .06f * (1 - land), .37f, -.13f);
         for (int i = 0; i < 2; i++)
         {
             float x = 469 + 63 * i - 30 * u, y = 252 + 2 * sinf(9 * u + i);
@@ -601,7 +765,6 @@ static void tractor(float t)
         }
         piece(WATCHER, 281 - 17 * u, 101 + 11 * sinf(2 * u), 111, 1.45f, .13f, .24f, 0);
         endCast();
-        glow(328, 65, 295, 122, RED, .36f + .22f * sinf(u * 6));
         wash(ice, 1 - u * 3);
     }
 }
@@ -610,7 +773,7 @@ static void meltdown(float t)
 {
     if (t < 2.25f)
     {
-        backdrop(scenery[STARBASE], 1.36f, 67 - 60 * t, 0, WHITE);
+        hangar(t, true);
         detonate(193, 175, 84, t - .45f);
         detonate(361, 137, 113, t - 1.4f);
         craft(POD, 99 + 105 * t * t, 185 - t * t * 22, 2.2f + .43f * t, .23f, -.41f, t * 2, 1.55f);
@@ -620,10 +783,18 @@ static void meltdown(float t)
     else if (t < 7.35f)
     {
         float u = t - 2.25f;
-        backdrop(plate[CROWN], 1.19f - .19f * unit(u * .65f), 0, shake(unit(u - 1.12f) * 3), WHITE);
-        wash(black, ease(u - 1.39f));
+        darkOrbit(1.7f * u);
+        Matrix m = transform(256, 116 + shake(unit(u) * 2), -94 - 142 * u, 1.12f,
+                             -.032f - .056f * u, .21f + .14f * u, -.3f);
+        if (u < 1.8f)
+            carrier(m, 1, 1 - ease(u - .35f), 1, 0);
+        static const Vector2 breaches[] = {{-161, 17}, {-56, 9}, {133, -14}, {-94, -9}, {20, 26},
+                                           {176, 12}, {-126, 5}, {58, -31}, {0, 0}};
         for (int i = 0; i < 9; i++)
-            detonate(68 + (i * 137) % 383, 77 + (i * 31) % 81, 51, u - i * .16f);
+        {
+            Vector2 v = point(m, breaches[i].x, breaches[i].y, 36);
+            detonate(v.x, v.y, i % 2 ? 31 : 48, u - i * .16f);
+        }
         if (u > 1.51f)
         {
             float r = u - 1.51f;
@@ -838,7 +1009,7 @@ void drawMovie(void)
     BeginDrawing();
     ClearBackground(BLACK);
     BeginShaderMode(grade);
-    DrawTexturePro(film.texture, (Rectangle){0, 0, WIDTH * 2, -HEIGHT * 2},
+    DrawTexturePro(film.texture, (Rectangle){0, 0, WIDTH, -HEIGHT},
                    (Rectangle){0, 0, GetScreenWidth(), GetScreenHeight()}, (Vector2){0}, 0, WHITE);
     EndShaderMode();
     EndDrawing();

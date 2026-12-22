@@ -57,6 +57,11 @@ typedef enum
     POD,
     SMUGGLER,
     ROYAL,
+    // starbase.bin
+    PRISON,
+    PORT_DOOR,
+    STARBOARD_DOOR,
+    HANGAR,
     MESH_COUNT
 } ModelId;
 

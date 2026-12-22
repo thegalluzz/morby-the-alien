@@ -8,7 +8,7 @@ EMCC = emcc
 CFLAGS = -O1 -Wall -std=c99 -Wno-missing-braces
 # EMCC Compiler flags
 WEB_FLAGS = -O2 -s USE_GLFW=3 -s ALLOW_MEMORY_GROWTH=1 -DPLATFORM_WEB --shell-file src/shell.html
-WEB_ASSETS = $(wildcard assets/*.png assets/*.bin)
+WEB_ASSETS = $(filter-out assets/crown.png,$(wildcard assets/*.png assets/*.bin))
 
 # Include and libraries paths
 INCLUDES = -I ./include/
