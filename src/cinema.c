@@ -767,7 +767,13 @@ void drawMovie(void)
     ClearBackground(black);
     BeginMode2D(frame);
     bool still = game.mode == CLEARED || game.mode == ESCAPED;
-    if (game.mode == CLEARED)
+    if (game.waitingForAudio)
+    {
+        opening(1.9f);
+        DrawRectangle(0, 0, WIDTH, 32, black);
+        DrawRectangle(0, 244, WIDTH, 44, black);
+    }
+    else if (game.mode == CLEARED)
     {
         backdrop(scenery[game.stage + 1], 1, 0, 0, WHITE);
         wash(black, .21f);
@@ -804,7 +810,7 @@ void drawMovie(void)
         logbook(clockTime);
     else
         victory(clockTime);
-    if (!still)
+    if (!still && !game.waitingForAudio)
     {
         DrawRectangleGradientV(0, 32, 512, 43, Fade(black, .46f), BLANK);
         DrawRectangleGradientV(0, 193, 512, 51, BLANK, Fade(black, .72f));

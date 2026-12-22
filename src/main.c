@@ -1,6 +1,24 @@
 #include "floodgate.h"
 #ifdef PLATFORM_WEB
 #include <emscripten/emscripten.h>
+
+// The bundled raylib/miniaudio unlocks on click and touchend only. Resume
+// its existing context inside the actual gesture, before the next game frame.
+EM_JS(void, installAudioUnlock, (), {
+    const resume = () => {
+        for (const device of window.miniaudio.devices) {
+            const ctx = device && device.webaudio;
+            if (ctx && (ctx.state === 'suspended' || ctx.state === 'interrupted'))
+                ctx.resume().catch(err => console.warn('Audio resume failed', err));
+        }
+    };
+    for (const event of ['keydown', 'mousedown', 'touchend'])
+        window.addEventListener(event, resume, true);
+});
+EM_JS(int, audioBlocked, (), {
+    return window.miniaudio.devices.some(device =>
+        device && device.webaudio && device.webaudio.state === 'suspended');
+});
 #endif
 
 Settings settings = {.volume = DEFAULT_VOLUME, .screenShake = true};
@@ -76,6 +94,18 @@ static void frame(void)
 {
     Input input = {0};
     handleInput(&input);
+#ifdef PLATFORM_WEB
+    // Keep the first musical cue aligned with the opening if autoplay is blocked.
+    if (game.waitingForAudio)
+    {
+        game.waitingForAudio = audioBlocked();
+        if (game.waitingForAudio)
+        {
+            drawScene();
+            return;
+        }
+    }
+#endif
     float elapsed = limit(GetFrameTime(), .001f, .08f);
     int steps = (int)ceilf(elapsed * 120);
     for (int i = 0; i < steps; i++)
@@ -108,6 +138,11 @@ int main(void)
     initInput();
     resetGame(INTRO);
 #ifdef PLATFORM_WEB
+    if (IsAudioDeviceReady())
+    {
+        installAudioUnlock();
+        game.waitingForAudio = audioBlocked();
+    }
     emscripten_set_main_loop(frame, 0, 1);
 #else
     SetTargetFPS(60);

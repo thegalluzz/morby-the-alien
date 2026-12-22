@@ -147,6 +147,7 @@ typedef struct
 {
     Mode mode, beforePause;
     Stage stage;
+    bool waitingForAudio;
     int entryScore, relays;
     float time, scene, remaining, cam, shake, notice;
     const char *message;

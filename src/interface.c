@@ -162,10 +162,10 @@ void handleInput(Input *input)
 #endif
     if (!mouseHeld && !pressed)
         blockClick = false;
-    bool key[512] = {0};
+    bool key[512] = {0}, keyPressed = false;
     for (int k = GetKeyPressed(); k; k = GetKeyPressed())
         if (k > 0 && k < 512)
-            key[k] = true;
+            keyPressed = key[k] = true;
     bool enterKey = key[KEY_ENTER], cancel = key[KEY_ESCAPE], m = key[KEY_M];
     bool use = key[KEY_E] || enterKey || clicked(action);
     if (settingsOpen)
@@ -180,7 +180,7 @@ void handleInput(Input *input)
         settingsOpen = true;
         return;
     }
-    if (clicked(audioButton))
+    if (!game.waitingForAudio && clicked(audioButton))
     {
         toggleMute();
         blockClick = true;
@@ -188,10 +188,15 @@ void handleInput(Input *input)
     }
     if (game.mode == INTRO || game.mode == LAUNCH)
     {
+        // Let the player proceed even if the browser denies audio entirely.
+        if (keyPressed || pressed)
+            game.waitingForAudio = false;
         if (enterKey || cancel || key[KEY_SPACE] || clicked(skip))
         {
             blockClick = true;
             finishMovie();
+            if (game.mode == BRIEFING)
+                cue(BLIP);
         }
         return;
     }
@@ -435,6 +440,13 @@ void drawUI(void)
         return;
     }
     Mode mode = game.mode;
+    if (game.waitingForAudio)
+    {
+        button(skip, "SKIP", false);
+        label("MORBY THE ALIEN", 256, 11, 1, AMBER, true);
+        label("TAP, CLICK OR PRESS A KEY FOR SOUND", 256, 260, 1, MINT, true);
+        return;
+    }
     button(audioButton, settings.muted || !settings.volume ? "OFF" : "SFX", false);
     switch (mode)
     {
