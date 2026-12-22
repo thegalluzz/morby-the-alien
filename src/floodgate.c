@@ -14,53 +14,76 @@ void enter(Mode mode)
     game.mode = mode;
     game.scene = 0;
     if (mode == PLAY)
-        tell("RECOVER ALL THREE PARTS");
+        tell(mission()->order);
     if (mode == LAUNCH)
         cue(ENGINE);
-    if (mode == POWERED || mode == ESCAPED)
+    if (mode == POWERED || mode == ESCAPED || mode == CLEARED)
         cue(CHIME);
 }
 
-void resetGame(Mode mode)
+void finishMovie(void)
 {
-    game = (Game){.hero = {.x = 112, .dir = 1, .hp = 6}, .remaining = 90, .bombs = 5};
+    stopMovieAudio();
+    if (game.mode == INTRO)
+        resetGame(BRIEFING);
+    else
+        enter(game.stage == INFERNO ? ESCAPED : CLEARED);
+}
+
+static void resetStage(Stage stage, int score, Mode mode)
+{
+    game = (Game){.hero = {.x = 112, .dir = 1, .hp = 6},
+                  .stage = stage,
+                  .score = score,
+                  .entryScore = score,
+                  .remaining = missions[stage].seconds,
+                  .bombs = 5};
+    const Mission *m = mission();
     if (mode == PRACTICE)
         game.crates[0] = (Crate){350, 3};
     else
     {
-        const int crates[CRATES] = {258, 501, 685, 864, 1012, 1280, 1490, 1680};
-        const int wave[FOES][3] = {{345, GUARD, 0},  {438, DRONE, 0},  {574, GUARD, 1},  {730, GUARD, 0},
-                                   {808, DRONE, 0},  {959, GUARD, 0},  {1095, DRONE, 2}, {1180, GUARD, 0},
-                                   {1335, GUARD, 0}, {1430, DRONE, 0}, {1600, GUARD, 0}, {1820, WARDEN, 3}};
-        for (int i = 0; i < CRATES; i++)
-            game.crates[i] = (Crate){crates[i], 3};
-        for (int i = 0; i < FOES; i++)
+        static const int hp[] = {[GUARD] = 4,    [DRONE] = 3,    [SNAPPER] = 3, [MORTAR] = 6,
+                                 [MARINE] = 5,   [CRAWLER] = 4,  [RELAY] = 9,   [RIFLEMAN] = 4,
+                                 [BURROWER] = 3, [IMMORTAL] = 7, [WASP] = 4};
+        for (int i = 0; i < CRATES && m->crates[i]; i++)
         {
-            int x = wave[i][0], type = wave[i][1];
+            bool supply = stage == INFERNO ? (i == 2 || i == 5 || i == 8 || i == 12) : i % 5 == 4;
+            game.crates[i] = (Crate){m->crates[i], 3, supply};
+        }
+        for (int i = 0; i < m->count; i++)
+        {
+            Spawn spawn = m->wave[i];
+            int x = spawn.x;
+            EnemyKind type = spawn.type;
             game.foes[i] = (Enemy){.type = type,
                                    .x = x,
                                    .home = x,
-                                   .y = type == DRONE ? 91 : 0,
+                                   .y = flying(type) ? 91 : 0,
                                    .dir = -1,
-                                   .part = wave[i][2],
-                                   .hp = type == WARDEN  ? 54
-                                         : type == DRONE ? 3
-                                                         : 4,
-                                   .fire = .9f + (x % 13) * .065f};
+                                   .part = spawn.part,
+                                   .hp = type >= WARDEN ? m->bossHP : hp[type],
+                                   .fire = type == RIFLEMAN   ? .85f
+                                           : type == MORTAR   ? .44f
+                                           : type == MARINE   ? .54f
+                                           : type == BURROWER ? 1.29f
+                                                              : .62f + (x % 13) * .043f};
         }
     }
     enter(mode);
 }
+void resetGame(Mode mode) { resetStage(FLOODGATE, 0, mode); }
+void startStage(Stage stage, int score) { resetStage(stage, score, PLAY); }
 
 float objective(void)
 {
     for (int i = 0; i < 3; i++)
         if (game.parts[i].dropped && !game.parts[i].taken)
             return game.parts[i].x;
-    for (int i = 0; i < FOES; i++)
-        if (game.foes[i].hp > 0 && game.foes[i].part)
+    for (int i = 0; i < mission()->count; i++)
+        if (game.foes[i].hp > 0 && (game.foes[i].part || game.foes[i].type == RELAY))
             return game.foes[i].x;
-    return 1980;
+    return boss()->hp > 0 ? boss()->x : mission()->exitX;
 }
 
 // Animation and projectile origins share the same side-view projection.
@@ -106,34 +129,81 @@ static void shoot(float x, float y, float vx, float vy, ShotKind kind)
             return;
         }
 }
-static float center(Enemy e) { return e.y + (e.type == DRONE ? 0 : e.type == WARDEN ? 46 : 23); }
+static float center(Enemy e)
+{
+    if (flying(e.type))
+        return e.y;
+    if (beast(e.type))
+        return e.y + 13;
+    if (e.type == CRAWLER || e.type == MORTAR)
+        return e.y + 17;
+    if (e.type == OVERLORD)
+        return e.y + 34;
+    return e.y + (e.type >= WARDEN ? 46 : 23);
+}
+static void resupply(void)
+{
+    game.hero.hp = (int)fminf(6, game.hero.hp + 2);
+    game.bombs++;
+    cue(CHIME);
+}
+static void breakCrate(Crate *box)
+{
+    box->hp = 0;
+    blast(box->x, 13, false);
+    game.score += 100;
+    if (box->supply)
+    {
+        resupply();
+        tell("FIELD KIT   ARMOR AND BOMB");
+    }
+}
 static void strike(Enemy *e, int amount)
 {
     if (e->hp <= 0)
         return;
+    if (e->type == JAILOR && game.relays < 2)
+    {
+        tell("SHIELD ACTIVE   DESTROY BOTH RELAYS");
+        return;
+    }
     e->hp -= amount;
-    e->flash = .067f;
+    e->flash = .042f;
     float y = center(*e);
     spray(e->x, y, 4, SPARK);
     if (e->hp > 0)
         return;
-    game.score += e->type == WARDEN ? 5000 : e->type == DRONE ? 450 : 300;
-    if (e->type == GUARD)
+    bool chief = e->type >= WARDEN;
+    game.score += chief ? 5000 : flying(e->type) ? 450 : 300;
+    if (e->type == GUARD || e->type == MARINE || e->type == RIFLEMAN || e->type == IMMORTAL || beast(e->type))
     {
         e->fall = .49f;
         spray(e->x, y, 15, CHIP);
         cue(HIT);
     }
     else
-        blast(e->x, y, e->type == WARDEN);
+        blast(e->x, y, chief);
     if (e->part)
         game.parts[e->part - 1] = (Part){e->x, y, 74, true, false};
-    if (e->type == WARDEN)
+    if (e->type == RELAY)
+    {
+        resupply();
+        tell(++game.relays == 2 ? "COOLANT OFFLINE   JAILOR EXPOSED" : "ONE RELAY LEFT");
+    }
+    if (chief)
     {
         for (int i = 0; i < SHOTS; i++)
-            if (game.shots[i].kind == HOT)
+            if (hostile(game.shots[i].kind))
                 game.shots[i].live = false;
-        tell("WARDEN DOWN");
+        static const char *messages[] = {"WARDEN DOWN", "MELTDOWN   RUN TO THE POD",
+                                         "FLIGHT LOG SECURED   TAKE THE FREIGHTER",
+                                         "BOUNTY CONFIRMED   TAKE THE SHIP"};
+        tell(messages[game.stage]);
+        if (game.stage == STARBASE)
+        {
+            game.remaining = 15;
+            cue(SIREN);
+        }
     }
 }
 static void hurt(void)
@@ -172,10 +242,9 @@ static void moveHero(Input in, float dt)
     p->y = fmaxf(0, p->y + p->vy * dt);
     if (!p->y)
         p->vy = 0;
-    p->x = limit(p->x + in.dir * (p->duck ? 43 : 125) * dt, 20, 2015);
-    Enemy boss = game.foes[FOES - 1];
-    if (boss.hp > 0)
-        p->x = fminf(p->x, boss.x - 54);
+    p->x = limit(p->x + in.dir * (p->duck ? 43 : 125) * dt, 20, mission()->exitX + 27);
+    if (boss()->hp > 0)
+        p->x = fminf(p->x, boss()->x - 54);
     for (int i = 0; i < CRATES; i++)
     {
         Crate b = game.crates[i];
@@ -204,10 +273,10 @@ static void moveHero(Input in, float dt)
         {
             Enemy e = game.foes[i];
             float d = (e.x - p->x) * p->dir;
-            if (e.hp > 0 && d > 0 && d < nearest)
+            if (e.hp > 0 && !buried(e) && d > 0 && d < nearest)
             {
                 nearest = d;
-                p->aim = e.type == GUARD ? 0 : limit(atan2f(center(e) - y, d), 0, 1.34f);
+                p->aim = e.type == GUARD ? 0 : limit(atan2f(center(e) - y, d), p->y > 0 ? 0 : -.24f, 1.34f);
             }
         }
     }
@@ -226,6 +295,119 @@ static void moveHero(Input in, float dt)
         cue(BLIP);
     }
 }
+static void lob(Enemy *e, float target)
+{
+    float y = center(*e) + 15;
+    // Land at the marked X after one second under shell gravity.
+    shoot(e->x, y, target - e->x, 180 - y, SHELL);
+    e->recoil = .22f;
+    cue(ALARM);
+}
+
+static void volley(Enemy *e, float angle, float speed, int spread)
+{
+    float x = e->x + e->dir * (e->type >= WARDEN ? 20 : 14);
+    for (int j = -spread; j <= spread; j++)
+    {
+        float a = angle + .32f * j;
+        shoot(x, center(*e), e->dir * speed * cosf(a), speed * sinf(a), HOT);
+    }
+    e->recoil = .11f;
+    cue(ALARM);
+}
+
+static void bossAttack(Enemy *e, float aim)
+{
+    int step = e->cycle++;
+    switch (e->type)
+    {
+    case WARDEN:
+        volley(e, aim, 147, step % 2 == 0);
+        e->fire = e->hp < 22 ? .7f : .85f;
+        break;
+    case JAILOR:
+        if (step % 4 == 3)
+        {
+            blast(e->x - 35, 9, false);
+            shoot(e->x - 35, 8, -208, 0, HOT);
+            e->fire = 1.65f;
+        }
+        else
+        {
+            volley(e, aim, 156, 0);
+            e->fire = step % 4 == 2 ? 1.05f : .27f;
+        }
+        break;
+    case KING:
+        if (step % 3 == 0)
+        {
+            lob(e, game.hero.x);
+            lob(e, game.hero.x - 74);
+            lob(e, game.hero.x + 74);
+            e->fire = 1.5f;
+        }
+        else
+        {
+            volley(e, aim, 164, 1);
+            e->fire = .93f;
+        }
+        break;
+    case OVERLORD:
+        if (e->phase && step % 3 == 2)
+            lob(e, game.hero.x);
+        else
+            volley(e, aim, 163 + e->phase * 10, step % 2 ? 0 : e->phase);
+        e->fire = e->phase == 2 ? .59f : .82f;
+        break;
+    default:
+        break;
+    }
+}
+
+static void moveBoss(Enemy *e)
+{
+    float t = game.time;
+    e->x = e->home + sinf(t * 1.7f) * 31;
+    if (e->type == WARDEN && e->cycle % 4 == 3 && e->fire < .5f)
+        e->x -= 65 * (1 - e->fire * 2);
+    if (e->type == KING)
+        e->x += 43 * sinf(t * 2.7f);
+    if (e->type == OVERLORD)
+    {
+        int phase = (e->hp <= 60) + (e->hp <= 30);
+        if (phase > e->phase)
+        {
+            e->phase = phase;
+            e->fire = 1.35f;
+            e->cycle = 0;
+            blast(e->x, 38, true);
+            tell(phase == 1 ? "VARK   WAR ARMOR" : "LAST STAND   WATCH THE VENTS");
+        }
+        e->y = phase == 1 ? 43 + 29 * sinf(3 * t) : 0;
+        if (phase == 2)
+            e->x -= 85 * powf(fmaxf(0, sinf(2.7f * t)), 4);
+    }
+}
+
+static void pounce(Enemy *e, float dt)
+{
+    bool robot = e->type == CRAWLER;
+    if (e->fire > .39f)
+        e->x += e->dir * dt * (e->type == BURROWER ? 94 : 55);
+    if (e->fire <= 0)
+    {
+        float u = limit(-e->fire / .68f, 0, 1);
+        e->x += e->dir * dt * (robot ? 319 : 239);
+        e->y = robot ? 0 : sinf(PI * u) * 46;
+        if (u == 1)
+        {
+            e->y = 0;
+            e->fire = 1.22f;
+        }
+    }
+    e->x = limit(e->x, 20, mission()->exitX);
+}
+
 static void enemies(float dt)
 {
     Pilot p = game.hero;
@@ -240,17 +422,25 @@ static void enemies(float dt)
         if (e->x > game.cam + 505 || e->x < game.cam - 35)
             continue;
         float dx = p.x - e->x;
-        bool boss = e->type == WARDEN;
-        e->dir = dx > 0 ? 1 : -1;
+        bool chief = e->type >= WARDEN;
+        bool lunges = beast(e->type) || e->type == CRAWLER;
+        if (!lunges || e->fire > 0)
+            e->dir = dx > 0 ? 1 : -1;
         e->flash -= dt;
         e->fire -= dt;
         e->recoil -= dt;
-        if (e->type == DRONE)
+        if (e->type == RELAY)
+            continue;
+        if (flying(e->type))
         {
-            e->y = 92 + sinf(game.time * 3 + e->home) * 15;
+            e->y = 92 + sinf(game.time * 3 + e->home) * (e->type == WASP ? 38 : 15);
             e->x = e->home + cosf(game.time * 1.6f) * 33;
         }
-        else if (!boss)
+        else if (chief)
+            moveBoss(e);
+        else if (lunges)
+            pounce(e, dt);
+        else if (e->type != MORTAR && e->type != RIFLEMAN)
         {
             e->walk = fabsf(dx) > 153 && e->fire > .42f;
             if (e->walk)
@@ -264,29 +454,26 @@ static void enemies(float dt)
                     e->x = b.x + 22 * (e->x > b.x ? 1 : -1);
             }
         }
-        else
-        {
-            e->x = e->home + sinf(game.time * 1.7f) * 31;
-            if (e->cycle % 4 == 3 && e->fire < .5f)
-                e->x -= 65 * (1 - e->fire * 2);
-        }
-        if (fabsf(dx) < (boss ? 58 : 15) && fabsf(center(*e) - p.y - 21) < (boss ? 46 : 32))
+        if (!buried(*e) && fabsf(dx) < (chief ? 58 : 18) && fabsf(center(*e) - p.y - 21) < (chief ? 46 : 32))
             hurt();
-        if (e->fire <= 0 && fabsf(dx) < 410)
+        if (!lunges && e->fire <= 0 && fabsf(dx) < 410)
         {
-            float speed = boss ? 147 : e->type == DRONE ? 100 : 122;
             float a = atan2f(p.y + 23 - center(*e), fmaxf(1, fabsf(dx)));
-            int spread = boss && e->cycle % 2 == 0 ? 1 : 0;
-            for (int j = -spread; j <= spread; j++)
+            if (chief)
+                bossAttack(e, a);
+            else if (e->type == MORTAR)
             {
-                float angle = a + .32f * j;
-                shoot(e->x + e->dir * (boss ? 20 : 14), center(*e), e->dir * speed * cosf(angle),
-                      speed * sinf(angle), HOT);
+                lob(e, p.x);
+                e->fire = 2.45f;
             }
-            e->fire = boss ? .85f : e->type == DRONE ? 2.15f : 1.87f;
-            e->cycle++;
-            e->recoil = .11f;
-            cue(ALARM);
+            else
+            {
+                bool sniper = e->type == RIFLEMAN;
+                bool burst = e->type == MARINE || e->type == WASP;
+                volley(e, sniper ? 0 : a, sniper ? 316 : flying(e->type) ? 100 : 122, e->type == IMMORTAL);
+                e->cycle++;
+                e->fire = burst && e->cycle % 2 ? .23f : sniper ? 2.55f : flying(e->type) ? 2.15f : 1.87f;
+            }
         }
     }
 }
@@ -309,9 +496,20 @@ static void projectiles(float dt)
         s->age += dt;
         s->x += s->vx * dt;
         s->y += s->vy * dt;
-        if (s->kind == HOT)
+        if (hostile(s->kind))
         {
-            if (fabsf(s->x - p.x) < 10 && s->y > p.y && s->y < p.y + (p.duck ? 19 : 45))
+            if (s->kind == SHELL)
+            {
+                s->vy -= 360 * dt;
+                if (s->y <= 1)
+                {
+                    blast(s->x, 1, false);
+                    if (fabsf(s->x - p.x) < 36 && p.y < 27)
+                        hurt();
+                    s->live = false;
+                }
+            }
+            else if (fabsf(s->x - p.x) < 10 && s->y > p.y && s->y < p.y + (p.duck ? 19 : 45))
             {
                 hurt();
                 s->live = false;
@@ -324,10 +522,15 @@ static void projectiles(float dt)
             for (int j = 0; j < FOES; j++)
             {
                 Enemy *e = &game.foes[j];
-                if (e->hp > 0 && overlap(*s, e->x, center(*e), e->type == WARDEN ? 45 : 13,
-                                         e->type == DRONE    ? 13
-                                         : e->type == WARDEN ? 32
-                                                             : 24))
+                bool large = e->type >= WARDEN && e->type != OVERLORD;
+                if (e->hp > 0 && !buried(*e) && e->x <= game.cam + WIDTH &&
+                    overlap(*s, e->x, center(*e),
+                            large            ? 45
+                            : beast(e->type) ? 22
+                                             : 14,
+                            flying(e->type) || beast(e->type) ? 14
+                            : large                           ? 32
+                                                              : 24))
                 {
                     hit = e;
                     break;
@@ -355,8 +558,8 @@ static void projectiles(float dt)
                         strike(e, 10);
                 }
                 for (int j = 0; j < CRATES; j++)
-                    if (fabsf(game.crates[j].x - s->x) < 80)
-                        game.crates[j].hp = 0;
+                    if (game.crates[j].hp && fabsf(game.crates[j].x - s->x) < 80)
+                        breakCrate(&game.crates[j]);
             }
             else if (hit)
             {
@@ -368,10 +571,7 @@ static void projectiles(float dt)
                 s->live = false;
                 spray(s->x, s->y, 6, CHIP);
                 if (--box->hp == 0)
-                {
-                    blast(box->x, 13, false);
-                    game.score += 100;
-                }
+                    breakCrate(box);
             }
         }
         if (s->y <= 0 || s->y > 260 || s->x < game.cam - 65 || s->x > game.cam + 575)
@@ -404,7 +604,7 @@ static void train(Input in, float dt)
 
 void tick(Input in, float dt)
 {
-    if (game.mode == PAUSE || game.mode == LOST || game.mode == ESCAPED)
+    if (game.mode == PAUSE || game.mode == LOST || game.mode == ESCAPED || game.mode == CLEARED)
         return;
     game.scene += dt;
     game.time += dt;
@@ -430,25 +630,19 @@ void tick(Input in, float dt)
     switch (game.mode)
     {
     case INTRO:
-        if (t >= 3 && t - dt < 3)
-            blast(342, 20, true);
-        if (t >= 11)
-            resetGame(BRIEFING);
+    case LAUNCH:
+        updateMovie(dt);
         return;
     case PRACTICE:
         train(in, dt);
         return;
     case REPAIR:
         if ((int)(t * 10) != (int)((t - dt) * 10))
-            spray(1959 + 26 * (int)t, 25, 5, SPARK);
+            spray(mission()->exitX - 29 + 26 * (int)t, 25, 5, SPARK);
         if ((int)t != (int)(t - dt))
             cue(BLIP);
         if (t >= 3)
             enter(POWERED);
-        return;
-    case LAUNCH:
-        if (t >= 5.6f)
-            enter(ESCAPED);
         return;
     case PLAY:
         break;
@@ -463,6 +657,12 @@ void tick(Input in, float dt)
         return;
     }
     moveHero(in, dt);
+    if (game.stage == INFERNO)
+        for (int i = 0; i < VENTS; i++)
+            if (ventTime(i) >= 3 && fabsf(game.hero.x - ventX(i)) < 18 && game.hero.y < 45)
+                hurt();
+    if (game.stage == STARBASE && boss()->hp <= 0 && (int)t != (int)(t - dt))
+        blast(game.hero.x + GetRandomValue(-110, 200), GetRandomValue(65, 150), false);
     enemies(dt);
     projectiles(dt);
     if (game.mode == LOST)
@@ -485,11 +685,12 @@ void tick(Input in, float dt)
             cue(CHIME);
         }
     }
-    game.cam += (limit(game.hero.x - 155, 0, 1550) - game.cam) * fminf(1, dt * 8);
-    if (game.hero.x >= 1940 && collected() == 3)
+    game.cam += (limit(game.hero.x - 155, 0, mission()->exitX - 438) - game.cam) * fminf(1, dt * 8);
+    if (game.hero.x >= mission()->exitX - 48 && boss()->hp <= 0 &&
+        (game.stage != FLOODGATE || collected() == 3))
     {
         game.score += (int)game.remaining * 100;
-        game.hero = (Pilot){.x = 1926, .dir = 1, .hp = game.hero.hp};
-        enter(WRECK);
+        game.hero = (Pilot){.x = mission()->exitX - 62, .dir = 1, .hp = game.hero.hp};
+        enter(game.stage == FLOODGATE ? WRECK : LAUNCH);
     }
 }

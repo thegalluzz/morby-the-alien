@@ -1,7 +1,8 @@
 #include "floodgate.h"
 
 bool touch;
-static Rectangle tutorial = {90, 127, 104, 28}, mission = {202, 127, 116, 28}, action = {185, 127, 142, 28};
+static Rectangle tutorial = {90, 127, 104, 28}, startButton = {202, 127, 116, 28},
+                 action = {185, 127, 142, 28};
 static Rectangle options = {326, 127, 96, 28}, pauseOptions = {260, 137, 96, 28}, resume = {156, 137, 96, 28};
 static Rectangle quieter = {132, 106, 28, 27}, louder = {352, 106, 28, 27}, track = {168, 106, 176, 27};
 static Rectangle mute = {132, 145, 116, 27}, shake = {256, 145, 124, 27}, back = {201, 202, 110, 27};
@@ -179,16 +180,19 @@ void handleInput(Input *input)
         settingsOpen = true;
         return;
     }
-    if (game.mode != LAUNCH && clicked(audioButton))
+    if (clicked(audioButton))
     {
         toggleMute();
         blockClick = true;
         return;
     }
-    if (game.mode == INTRO)
+    if (game.mode == INTRO || game.mode == LAUNCH)
     {
         if (enterKey || cancel || key[KEY_SPACE] || clicked(skip))
-            resetGame(BRIEFING);
+        {
+            blockClick = true;
+            finishMovie();
+        }
         return;
     }
     bool pause = key[KEY_P] || cancel || clicked(pauseButton);
@@ -218,7 +222,7 @@ void handleInput(Input *input)
         case BRIEFING:
             if (enterKey || clicked(tutorial))
                 resetGame(PRACTICE);
-            else if (m || clicked(mission))
+            else if (m || clicked(startButton))
                 resetGame(PLAY);
             else if (clicked(skip) || key[KEY_R])
                 resetGame(INTRO);
@@ -236,11 +240,22 @@ void handleInput(Input *input)
                 enter(LAUNCH);
             break;
         case LOST:
-        case ESCAPED:
             if (enterKey || clicked(action))
-                resetGame(PLAY);
+                startStage(game.stage, game.entryScore);
             else if (cancel || clicked(skip))
                 resetGame(BRIEFING);
+            break;
+        case CLEARED:
+        case ESCAPED:
+            if (enterKey || clicked(action))
+            {
+                if (game.mode == ESCAPED)
+                    resetGame(BRIEFING);
+                else
+                    startStage(game.stage + 1, game.score);
+            }
+            else if (clicked(skip) || key[KEY_R])
+                enter(LAUNCH);
             break;
         default:
             break;
@@ -310,28 +325,10 @@ static void strip(void)
     panel(33, 260, 446, 21);
     label("A D MOVE   W S AIM / DUCK   SPACE JUMP   J/CLICK FIRE   K BOMB", 256, 267, 1, CREAM, true);
 }
-static void caption(const char *speaker, const char *line)
-{
-    DrawRectangle(0, 236, WIDTH, 52, Fade(INK, .96f));
-    label(speaker, 256, 247, 1, AMBER, true);
-    label(line, 256, 265, 1, CREAM, true);
-}
-static void intro(float t)
-{
-    button(skip, "SKIP", false);
-    if (t < 3)
-        caption("FLIGHT LOG  /  MORBY", "ONE LAST DELIVERY AND I CAN GO HOME");
-    else if (t < 5.7f)
-        caption("EMERGENCY EJECTION", "THE ENGINE CUT OUT ABOVE FLOODGATE");
-    else if (t < 8.5f)
-        caption("MORBY", "THOSE DRONES ARE TAKING MY SHIP APART!");
-    else
-        caption("DISTRESS BEACON  /  90 SECONDS LEFT", "I NEED ALL THREE PARTS BEFORE THE GATE CLOSES");
-}
 static void brief(bool trained)
 {
     panel(76, 14, 360, 149);
-    label(trained ? "TRAINING COMPLETE" : "MORBY THE ALIEN", 256, 27, 1, MINT, true);
+    label(trained ? "TRAINING COMPLETE" : "MORBY THE ALIEN   /   MISSION 01", 256, 27, 1, MINT, true);
     label(trained ? "READY TO DEPLOY" : "FLOODGATE", 256, 45, trained ? 2 : 3, AMBER, true);
     label("RECOVER THE POWER CELL AND GYRO FROM MARKED ENEMIES", 256, 81, 1, CREAM, true);
     label("BEAT THE WARDEN FOR THE DRIVE CORE", 256, 95, 1, CREAM, true);
@@ -342,7 +339,7 @@ static void brief(bool trained)
     {
         button(skip, "INTRO", false);
         button(tutorial, touch ? "TUTORIAL" : "TUTORIAL ENTER", true);
-        button(mission, touch ? "START MISSION" : "START MISSION M", false);
+        button(startButton, touch ? "START MISSION" : "START MISSION M", false);
         button(options, touch ? "SETTINGS" : "SETTINGS V", false);
     }
     if (!touch)
@@ -381,28 +378,34 @@ static void status(void)
     label(TextFormat("%02i", (int)ceilf(game.remaining)), 256, 10, 3, game.remaining < 11 ? ORANGE : AMBER,
           true);
     panel(375, 7, 72, 22);
-    label("PARTS", 379, 14, 1, CREAM, false);
-    for (int i = 0; i < 3; i++)
+    if (game.stage == FLOODGATE)
+        label("PARTS", 379, 14, 1, CREAM, false);
+    else if (game.stage == STARBASE)
+        label(boss()->hp <= 0 ? "MELTDOWN" : TextFormat("RELAYS %d/2", game.relays), 411, 14, 1, AMBER, true);
+    else
+        label(game.stage == BONEYARD ? "MISSION 03" : "MISSION 04", 411, 14, 1, AMBER, true);
+    for (int i = 0; i < 3 && game.stage == FLOODGATE; i++)
     {
         DrawRectangle(412 + i * 11, 12, 8, 12, game.parts[i].taken ? AMBER : GRAY);
         DrawRectangle(413 + i * 11, 13, 6, 10, INK);
         DrawRectangle(414 + i * 11, 14, 4, 8, game.parts[i].taken ? MINT : DARKGRAY);
     }
-    Enemy boss = game.foes[FOES - 1];
-    if (game.cam > 1320 && boss.hp > 0)
+    if (boss()->x - game.cam < 510 && boss()->hp > 0)
     {
-        label("WARDEN", 256, 39, 1, CREAM, true);
-        bar(199, 50, 114, boss.hp / 54.f);
+        label(mission()->boss, 256, 39, 1, CREAM, true);
+        bar(199, 50, 114, (float)boss()->hp / mission()->bossHP);
     }
     if (game.notice > 0)
         label(game.message, 256, 69, 1, AMBER, true);
     float x = objective() - game.cam;
+    const char *target = game.stage == FLOODGATE && collected() < 3  ? "PART"
+                         : game.stage == STARBASE && game.relays < 2 ? "RELAY"
+                         : boss()->hp > 0                            ? "BOSS"
+                                                                     : mission()->exitName;
     if (x < 0 || x > 512)
-        label(x < 0              ? "< PART"
-              : collected() == 3 ? "SHIP >"
-                                 : "PART >",
-              x < 0 ? 11 : 463, 53, 1, MINT, false);
-    if (game.hero.x > 1900 && collected() < 3)
+        label(x < 0 ? TextFormat("< %s", target) : TextFormat("%s >", target), x < 0 ? 11 : 461, 53, 1, MINT,
+              false);
+    if (game.stage == FLOODGATE && game.hero.x > mission()->exitX - 88 && collected() < 3)
         label("PARTS MISSING", 428, 145, 1, AMBER, true);
 }
 static void dock(void)
@@ -416,7 +419,7 @@ static void dock(void)
     }
     else
     {
-        label(game.mode == POWERED ? "COURSE SET FOR HOME" : "ALL THREE PARTS RECOVERED", 256, 101, 1, CREAM,
+        label(game.mode == POWERED ? "TRACKING VARK AGAIN" : "ALL THREE PARTS RECOVERED", 256, 101, 1, CREAM,
               true);
         button(action,
                game.mode == POWERED ? (touch ? "LAUNCH" : "LAUNCH  E")
@@ -432,12 +435,12 @@ void drawUI(void)
         return;
     }
     Mode mode = game.mode;
-    if (mode != LAUNCH)
-        button(audioButton, settings.muted || !settings.volume ? "OFF" : "SFX", false);
+    button(audioButton, settings.muted || !settings.volume ? "OFF" : "SFX", false);
     switch (mode)
     {
     case INTRO:
-        intro(game.scene);
+    case LAUNCH:
+        button(skip, "SKIP", false);
         break;
     case BRIEFING:
     case TRAINED:
@@ -465,9 +468,6 @@ void drawUI(void)
     case POWERED:
         dock();
         break;
-    case LAUNCH:
-        caption("MORBY", game.scene < 2.6f ? "COME ON... JUST ONE MORE FLIGHT" : "NEXT STOP: HOME");
-        break;
     case PAUSE:
         panel(133, 94, 246, 85);
         label("PAUSED", 256, 108, 2, AMBER, true);
@@ -475,15 +475,35 @@ void drawUI(void)
         button(pauseOptions, touch ? "SETTINGS" : "SETTINGS V", false);
         break;
     case LOST:
-    case ESCAPED:
         button(skip, "MENU", false);
         panel(107, 58, 298, 111);
-        label(mode == ESCAPED ? "MISSION CLEAR" : "MISSION FAILED", 256, 74, 2, AMBER, true);
-        label(mode == ESCAPED      ? TextFormat("MORBY IS HOMEWARD BOUND   SCORE %i", game.score)
-              : game.remaining > 0 ? "SUIT OFFLINE"
-                                   : "THE GATE HAS CLOSED",
+        label("MISSION FAILED", 256, 74, 2, AMBER, true);
+        label(game.remaining > 0        ? "SUIT OFFLINE"
+              : game.stage == FLOODGATE ? "THE GATE HAS CLOSED"
+                                        : "TIME EXPIRED",
               256, 105, 1, MINT, true);
-        button(action, touch ? "REPLAY" : "REPLAY  ENTER", true);
+        button(action, touch ? "RETRY MISSION" : "RETRY MISSION  ENTER", true);
+        break;
+    case CLEARED:
+    {
+        const Mission *next = &missions[game.stage + 1];
+        button(skip, touch ? "REPLAY" : "REPLAY R", false);
+        panel(81, 31, 350, 137);
+        label(TextFormat("MISSION 0%d CLEAR   /   SCORE %07d", game.stage + 1, game.score), 256, 43, 1, MINT,
+              true);
+        label(next->name, 256, 61, 3, AMBER, true);
+        label(next->order, 256, 94, 1, CREAM, true);
+        label(next->tip, 256, 107, 1, CREAM, true);
+        button(action, touch ? "NEXT MISSION" : "NEXT MISSION  ENTER", true);
+        break;
+    }
+    case ESCAPED:
+        button(skip, touch ? "REPLAY" : "REPLAY R", false);
+        panel(99, 41, 314, 127);
+        label("CONTRACT COMPLETE", 256, 57, 2, AMBER, true);
+        label("1000000 CREDITS TRANSFERRED", 256, 86, 1, MINT, true);
+        label(TextFormat("FINAL SCORE   %07d", game.score), 256, 105, 1, CREAM, true);
+        button(action, touch ? "MENU" : "MENU  ENTER", true);
         break;
     }
 }

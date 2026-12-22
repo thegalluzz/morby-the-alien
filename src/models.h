@@ -1,0 +1,79 @@
+#ifndef MODELS_H
+#define MODELS_H
+#include "floodgate.h"
+
+typedef enum
+{
+    SCOUT,
+    CREST,
+    TAIL,
+    THIGH,
+    GREAVE,
+    BOOT,
+    ARM,
+    PAULDRON,
+    ARC,
+    RAIDER,
+    SHIN,
+    BOLT,
+    FLIER,
+    GUARDIAN,
+    CLAW,
+    ROAD0,
+    ROAD1,
+    ROAD2,
+    BOX,
+    CELL,
+    POST,
+    FERN,
+    SKIFF,
+    GYRO,
+    DRIVE,
+    // campaign.bin
+    GATOR,
+    SANDJAW,
+    TALON,
+    TROOPER,
+    SNIPER,
+    ELITE,
+    HOWITZER,
+    WATCHER,
+    HORNET,
+    SERVO,
+    MECH,
+    FIST,
+    TANK,
+    CANNON,
+    VARK,
+    WING,
+    DECK,
+    GANTRY,
+    DUNES,
+    SALVAGE,
+    BASALT,
+    SPIRE,
+    KESTREL,
+    INTERCEPTOR,
+    POD,
+    SMUGGLER,
+    ROYAL,
+    MESH_COUNT
+} ModelId;
+
+extern Mesh cast[MESH_COUNT];
+extern Texture2D scenery[STAGES];
+void loadCinema(void);
+void unloadCinema(void);
+void drawMovie(void);
+
+// rlgl is part of the bundled Raylib library. Mirrored meshes reverse winding.
+void rlDisableBackfaceCulling(void);
+void rlEnableBackfaceCulling(void);
+#ifdef PLATFORM_WEB
+#define VERT "#version 100\n"
+#define FRAG "#version 100\nprecision highp float;\n"
+#else
+#define VERT "#version 330\n#define attribute in\n#define varying out\n"
+#define FRAG "#version 330\n#define varying in\nout vec4 pixel;\n#define gl_FragColor pixel\n"
+#endif
+#endif

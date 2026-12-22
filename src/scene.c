@@ -1,54 +1,15 @@
-#include "floodgate.h"
+#include "models.h"
 #include <stdint.h>
 #include <string.h>
 
-// rlgl is part of the bundled Raylib library. Mirrored meshes reverse winding.
-void rlDisableBackfaceCulling(void);
-void rlEnableBackfaceCulling(void);
-
-typedef enum
-{
-    SCOUT,
-    CREST,
-    TAIL,
-    THIGH,
-    GREAVE,
-    BOOT,
-    ARM,
-    PAULDRON,
-    ARC,
-    RAIDER,
-    SHIN,
-    BOLT,
-    FLIER,
-    GUARDIAN,
-    CLAW,
-    ROAD0,
-    ROAD1,
-    ROAD2,
-    BOX,
-    CELL,
-    POST,
-    FERN,
-    SKIFF,
-    GYRO,
-    DRIVE,
-    MESH_COUNT
-} ModelId;
-static Mesh cast[MESH_COUNT];
-static Texture2D marsh, lock;
+Mesh cast[MESH_COUNT];
+Texture2D scenery[STAGES];
+static Texture2D lock;
 static RenderTexture2D actors, canvas;
 static Material paint;
 static int origin, scale, rotation, effect, shadow;
 static float cam, bump;
 static unsigned char *font;
-#ifdef PLATFORM_WEB
-#define VERT "#version 100\n"
-#define FRAG "#version 100\nprecision highp float;\n"
-#else
-#define VERT "#version 330\n#define attribute in\n#define varying out\n"
-#define FRAG "#version 330\n#define varying in\nout vec4 pixel;\n#define gl_FragColor pixel\n"
-#endif
 static const char *vertex =
     VERT "attribute vec3 vertexPosition,vertexNormal; attribute vec4 vertexColor;"
          "uniform vec3 origin, scale; uniform vec2 rot;"
@@ -58,30 +19,30 @@ static const char *vertex =
          "local=q;q.xy=r*q.xy;q=q*scale+origin;world=q;"
          "normal=vec3(r*vertexNormal.xy,vertexNormal.z)*sign(scale);rgb=vertexColor.rgb;"
          "gl_Position=vec4(q.x/256.-1.,(q.y+.18*q.z-82.)/144.,(q.y*.18-q.z)/256.,1.);}";
-static const char *fragment =
-    FRAG "varying vec3 rgb,normal,local,world;uniform vec3 effect;uniform vec2 shadow;"
-         "float grain(vec2 p){vec3 v=fract(p.xyx*vec3(.1031,.103,.0973));"
-         "v+=dot(v,v.yzx+33.33);return fract((v.x+v.y)*v.z);}"
-         "void main(){vec3 n=normalize(normal);float key=dot(n,vec3(-.44,.78,.44));"
-         "float wear=grain(floor(local.xy+local.z*.23));float dirt=grain(floor(local.xy*.27));"
-         "float light=.54+floor(max(0.,key)*5.)*.155;"
-         "light+=effect.x*((wear-.5)*.49+(dirt-.5)*.25);"
-         "vec3 col=rgb*light*vec3(1.09,1.,.88)+vec3(.01,.025,.028);"
-         "col+=vec3(.42,.34,.19)*smoothstep(.76,1.,dot(n,vec3(.64,.74,-.2)));"
-         "if(rgb.b>.9&&rgb.g>.8 || rgb.r>.94 && rgb.g<.8)col=max(col,rgb*.96);"
-         "col*=effect.y;"
-         "if(world.z<19.&&abs(world.y)<3.){float d=length(vec2((world.x-shadow.x)*.5,world.z));"
-         "col*=1.-.6*(1.-smoothstep(5.,13.,d))*shadow.y;}"
-         "gl_FragColor=vec4(mix(col,vec3(1.,.96,.79),effect.z),1.);}";
+static const char *fragment = FRAG
+    "varying vec3 rgb,normal,local,world;uniform vec4 effect;uniform vec2 shadow;"
+    "float grain(vec2 p){vec3 v=fract(p.xyx*vec3(.1031,.103,.0973));"
+    "v+=dot(v,v.yzx+33.33);return fract((v.x+v.y)*v.z);}"
+    "void main(){if(world.y<effect.w)discard;vec3 n=normalize(normal);float key=dot(n,vec3(-.44,.78,.44));"
+    "float wear=grain(floor(local.xy+local.z*.23));float dirt=grain(floor(local.xy*.27));"
+    "float light=.54+floor(max(0.,key)*5.)*.155;"
+    "light+=effect.x*((wear-.5)*.49+(dirt-.5)*.25);"
+    "vec3 col=rgb*light*vec3(1.09,1.,.88)+vec3(.01,.025,.028);"
+    "col+=vec3(.42,.34,.19)*smoothstep(.76,1.,dot(n,vec3(.64,.74,-.2)));"
+    "if(rgb.b>.9&&rgb.g>.8 || rgb.r>.94 && rgb.g<.8)col=max(col,rgb*.96);"
+    "col*=effect.y;"
+    "if(world.z<19.&&abs(world.y)<3.){float d=length(vec2((world.x-shadow.x)*.5,world.z));"
+    "col*=1.-.6*(1.-smoothstep(5.,13.,d))*shadow.y;}"
+    "gl_FragColor=vec4(col+vec3(.48,.38,.26)*effect.z,1.);}";
 
 // Blender export: uint16 vertex and index counts followed by 12-byte
 // vertices (signed sixteenth-pixel XYZ, signed normals, RGB) and uint16 indices.
-static void loadCast(void)
+static void loadCast(const char *file, int first, int end)
 {
     int size = 0;
-    unsigned char *data = LoadFileData("assets/cast.bin", &size);
+    unsigned char *data = LoadFileData(file, &size);
     int pos = 0;
-    for (int k = 0; k < MESH_COUNT; k++)
+    for (int k = first; k < end; k++)
     {
         if (pos + 4 > size)
             TraceLog(LOG_FATAL, "Truncated cast header");
@@ -118,12 +79,17 @@ static void loadCast(void)
 }
 void loadScene(void)
 {
-    loadCast();
+    loadCast("assets/cast.bin", SCOUT, GATOR);
+    loadCast("assets/campaign.bin", GATOR, MESH_COUNT);
     int bytes = 0;
     font = LoadFileData("assets/font.bin", &bytes);
     if (bytes != 128 * 7)
         TraceLog(LOG_FATAL, "Missing arcade font");
-    marsh = LoadTexture("assets/marsh.png");
+    const char *files[] = {"assets/marsh.png", "assets/starbase.png", "assets/boneyard.png",
+                           "assets/inferno.png"};
+    for (int i = 0; i < STAGES; i++)
+        scenery[i] = LoadTexture(files[i]);
+    loadCinema();
     lock = LoadTexture("assets/lock.png");
     actors = LoadRenderTexture(WIDTH, HEIGHT);
     canvas = LoadRenderTexture(WIDTH, HEIGHT);
@@ -141,7 +107,9 @@ void unloadScene(void)
         UnloadMesh(cast[i]);
     UnloadMaterial(paint);
     UnloadFileData(font);
-    UnloadTexture(marsh);
+    for (int i = 0; i < STAGES; i++)
+        UnloadTexture(scenery[i]);
+    unloadCinema();
     UnloadTexture(lock);
     UnloadRenderTexture(actors);
     UnloadRenderTexture(canvas);
@@ -151,12 +119,13 @@ static void model(ModelId id, float x, float y, float z, float sx, float sy, flo
 {
     if (x - cam < -85 || x - cam > 597)
         return;
-    Vector3 pos = {roundf(x - cam), y + bump, z}, ratio = {sx, sy, 1}, light = {wear, brightness, hit};
+    Vector3 pos = {roundf(x - cam), y + bump, z}, ratio = {sx, sy, 1};
+    Vector4 light = {wear, brightness, hit, id == SANDJAW || id == TALON ? bump : -256};
     Vector2 r = {cosf(angle), sinf(angle)};
     SetShaderValue(paint.shader, origin, &pos, SHADER_UNIFORM_VEC3);
     SetShaderValue(paint.shader, scale, &ratio, SHADER_UNIFORM_VEC3);
     SetShaderValue(paint.shader, rotation, &r, SHADER_UNIFORM_VEC2);
-    SetShaderValue(paint.shader, effect, &light, SHADER_UNIFORM_VEC3);
+    SetShaderValue(paint.shader, effect, &light, SHADER_UNIFORM_VEC4);
     DrawMesh(cast[id], paint, (Matrix){.m0 = 1, .m5 = 1, .m10 = 1, .m15 = 1});
 }
 static void limb(Pilot p, ModelId id, float u, float v, float z, float a, float light, float length)
@@ -201,17 +170,51 @@ static void morby(Pilot p, bool repairing)
     if (!repairing)
         limb(p, ARC, a.x, a.y, 18, p.aim, 1 + a.kick * .35f, 1);
 }
+static ModelId uniform(EnemyKind kind)
+{
+    return kind == MARINE ? TROOPER : kind == RIFLEMAN ? SNIPER : kind == IMMORTAL ? ELITE : RAIDER;
+}
+
 static void enemy(Enemy e)
 {
     float t = game.time, x = e.x;
     bool hit = e.flash > 0;
+    if (x < cam - 85 || x > cam + 597)
+        return;
     if (e.hp <= 0)
     {
         if (e.fall > 0)
-            model(RAIDER, x, 5, 1, e.dir, .56f, -1.37f * (1 - e.fall * 2), .4f, .74f, false);
+            model(beast(e.type) ? (e.type == SNAPPER ? GATOR : SANDJAW) : uniform(e.type), x, 5, 1, e.dir,
+                  .56f, -1.37f * (1 - e.fall * 2), .4f, .74f, false);
     }
-    else if (e.type == DRONE)
-        model(FLIER, x, e.y + sinf(t * 3) * 3, 0, 1, 1, sinf(t * 4) * .15f, .42f, 1.13f, hit);
+    else if (flying(e.type))
+        model(e.type == WASP ? HORNET : FLIER, x, e.y + sinf(t * 3) * 3, 0, 1, 1, sinf(t * 4) * .15f, .42f,
+              1.13f, hit);
+    else if (beast(e.type))
+    {
+        float run = sinf(t * 24), y = 13 + e.y + fabsf(run) * 2;
+        if (e.fire > 0 && e.fire < .39f)
+            y -= 4;
+        if (buried(e))
+            y -= 22;
+        for (int s = -1; s <= 1; s += 2)
+            model(TALON, x + 10 * s, y - 1, 8, e.dir, 1, s * .55f * run, .22f, 1, hit);
+        model(e.type == SNAPPER ? GATOR : SANDJAW, x, y, 0, e.dir, 1,
+              e.y ? .24f * cosf(e.fire * 4.62f) : .03f * run, .35f, 1.19f, hit);
+    }
+    else if (e.type == MORTAR)
+        model(HOWITZER, x, 0, 1, e.dir, 1 - fmaxf(0, e.recoil), 0, .42f, 1.18f, hit);
+    else if (e.type == CRAWLER)
+    {
+        for (int s = -1; s <= 1; s += 2)
+            model(SERVO, x + 5 * s, 16, 4, s, 1, .25f * s * sinf(23 * t), .3f, 1, hit);
+        model(WATCHER, x, 18 + sinf(23 * t), 2, 1, 1, e.fire < 0 ? t * 12 : 0, .27f, 1.16f, hit);
+    }
+    else if (e.type == RELAY)
+    {
+        model(GANTRY, x, 1, 0, 1, .56f, 0, .62f, .81f, hit);
+        model(DRIVE, x, 26, 17, 1.4f, 1.4f, t * .63f, .2f, 1.4f, hit);
+    }
     else if (e.type == WARDEN)
     {
         for (int s = -1; s <= 1; s += 2)
@@ -221,15 +224,45 @@ static void enemy(Enemy e)
         }
         model(GUARDIAN, x, 46 + sinf(t * 4) * 2, 0, 1, 1, 0, .44f, 1.13f, hit);
     }
+    else if (e.type == JAILOR)
+    {
+        float lift = e.cycle % 4 == 3 ? 17 * sinf(PI * limit(e.fire, 0, 1)) : 0;
+        for (int s = -1; s <= 1; s += 2)
+        {
+            model(SHIN, x + 15 * s, 25, -2, s * 2.15f, 1.7f, .17f * s, .48f, 1.08f, hit);
+            model(FIST, x + 36 * s, 39 + lift, 18, s, 1, .12f + sinf(t * 5) * .09f - lift * .041f, .39f, 1.1f,
+                  hit);
+        }
+        model(MECH, x, 47 + sinf(t * 4) * 2 + lift * .3f, 0, 1, 1, 0, .42f, 1.1f, hit);
+    }
+    else if (e.type == KING)
+    {
+        model(TANK, x, 1, 0, 1, 1, 0, .58f, 1.22f, hit);
+        model(SNIPER, x + 1, 36, -4, -1.2f, 1.2f, -.05f, .32f, 1.12f, hit);
+        model(CANNON, x - 17 + fmaxf(e.recoil, 0) * 45, 53, 24, 1, 1, e.cycle % 3 == 0 ? -.38f : .16f, .34f,
+              1.2f, hit);
+    }
+    else if (e.type == OVERLORD)
+    {
+        float y = e.y + 35 + 2 * sinf(t * 5);
+        for (int s = -1; s <= 1; s += 2)
+        {
+            model(SHIN, x + 9 * s, y - 15, 0, -1.5f, 1.4f, .22f * s, .24f, 1, hit);
+            if (e.phase)
+                model(WING, x + s * 12, y + 6, -10, s, 1, .24f * sinf(t * 5), .34f, 1.23f, hit);
+            model(FIST, x + s * 21, y + 6, 10, s * .65f, .7f, -.48f + e.recoil, .3f, 1.14f, hit);
+        }
+        model(VARK, x, y, 0, 1.42f, 1.35f, .04f * sinf(t * 2), .24f, 1.3f, hit);
+    }
     else
     {
         float pace = e.walk ? sinf(t * 16) : 0, bounce = e.walk ? fabsf(pace) * 2 : sinf(t * 4) * .68f;
         for (int s = -1; s <= 1; s += 2)
             model(SHIN, x + e.dir * s * 4, (15 + fmaxf(0, s * pace * 4)) * .95f, 3 + s * 4, e.dir * .95f,
                   .95f, s * (.16f + pace * .72f), .22f, s < 0 ? .7f : 1.13f, hit);
-        model(RAIDER, x, bounce, 3, e.dir * .95f, .95f, 0, .22f, 1.13f, hit);
-        model(BOLT, x + e.dir * (e.recoil > 0 ? -4 : -1), (22 + bounce) * .95f, 12, e.dir * .95f, .95f, 0,
-              .22f, 1.13f, hit);
+        model(uniform(e.type), x, bounce, 3, e.dir * .95f, .95f, 0, .22f, 1.13f, hit);
+        model(BOLT, x + e.dir * (e.recoil > 0 ? -4 : -1), (22 + bounce) * .95f, 12,
+              e.dir * (e.type == RIFLEMAN ? 1.5f : .95f), .95f, 0, .22f, 1.13f, hit);
     }
 }
 static void beginModels(void)
@@ -244,15 +277,15 @@ static void endModels(void)
     EndMode3D();
 }
 
-static void terrain(void)
+static void industrial(void)
 {
-    int dx = roundf(cam * .072f);
-    DrawTexture(marsh, -dx, -64, WHITE);
-    float fade = limit((cam - 720) / 410, 0, 1);
+    int dx = roundf(cam * .049f);
+    DrawTexture(scenery[FLOODGATE], -dx, -64, WHITE);
+    float fade = limit((cam - 1600) / 530, 0, 1);
     if (fade > 0)
         DrawTexture(lock, 75 - dx, -66, Fade(WHITE, fade));
     DrawRectangle(0, 0, WIDTH, HEIGHT, (Color){28, 50, 38, 38});
-    for (int i = 0; i < 6; i++)
+    for (int i = 0; i < 7; i++)
     {
         int x = roundf(i * 331 - cam * .48f) - 62;
         if (x > 512 || x < -340)
@@ -272,13 +305,66 @@ static void terrain(void)
     beginModels();
     for (int i = (int)cam / 96; i < cam / 96 + 6; i++)
         model(ROAD0 + i % 3, i * 96 + 48, 0, 0, 1, 1, 0, 1.15f, .88f, false);
-    for (int i = 0; i < 26; i++)
+    for (int i = 0; i < 31; i++)
     {
         float x = i * 93 + cam * .18f;
         if (i % 4 == 0)
             model(POST, x + 23, 4, -42, 1, .85f + .3f * cosf(i), 0, 1, .68f, false);
         model(FERN, x - 11, 4, -30, 1 + i % 3 * .42f, .56f + i % 5 * .21f, 0, .7f, .74f, false);
         model(FERN, x + 20, 4, -24, -1, .49f + i % 4 * .25f, 0, .7f, .84f, false);
+    }
+    endModels();
+}
+
+static void terrain(void)
+{
+    Stage zone = game.stage;
+    if (zone == FLOODGATE)
+    {
+        industrial();
+        return;
+    }
+    float t = game.time;
+    bool station = zone == STARBASE, desert = zone == BONEYARD;
+    int dx = roundf(275 * cam / (mission()->exitX - 438));
+    DrawTexture(scenery[zone], -dx, station ? -87 : desert ? -29 : -79, WHITE);
+    DrawRectangleGradientV(0, 0, WIDTH, 229, BLANK, Fade(station ? DARKBLUE : desert ? BROWN : MAROON, .45f));
+    if (station && boss()->hp <= 0)
+        DrawRectangle(0, 0, WIDTH, HEIGHT, Fade(RED, .18f + .13f * sinf(t * 8)));
+    if (desert)
+        for (int i = 0; i < 5; i++)
+        {
+            int x = fmodf(1800 + i * 260 - cam * .35f, 1300) - 270;
+            for (int j = 0; j < 260; j++)
+            {
+                int y = 42 * sinf(PI * j / 260) - 17;
+                DrawRectangle(x + j, y, 1, 2, INK);
+                if (j % 20 == 0)
+                    DrawTriangle((Vector2){x + j, y + 1}, (Vector2){x + j + 10, y + 17},
+                                 (Vector2){x + j + 15, y + 1}, j % 40 ? MAROON : DARKGREEN);
+            }
+        }
+    for (int i = 0; i < 76; i++)
+    {
+        float speed = 16 + i % 25;
+        int x = fmodf(6000 + i * 113 - cam * .48f + (desert ? -speed * 3 : speed * .4f) * t, 550);
+        int y = fmodf(i * 73 + speed * t, 222);
+        DrawRectangle(x, station ? y : 222 - y, desert ? 7 : 2, 1,
+                      Fade(station  ? MINT
+                           : desert ? CREAM
+                                    : ORANGE,
+                           .68f));
+    }
+    beginModels();
+    int road = station ? DECK : desert ? DUNES : BASALT;
+    for (int i = (int)cam / 96; i < cam / 96 + 6; i++)
+        model(road, i * 96 + 48, 0, 0, 1, 1, 0, .92f, 1, false);
+    for (int i = (int)(cam * .74f) / 167; i < cam * .74f / 167 + 4; i++)
+    {
+        float x = i * 167 + cam * .26f;
+        model(road + 1, x + 33, 6, -42, i % 2 ? -1 : 1, .5f + .18f * (i % 4), 0, .73f, .78f, false);
+        if (station)
+            model(GANTRY, x + 83, 5, -45, 1, .28f, 0, .5f, .66f, false);
     }
     endModels();
 }
@@ -290,7 +376,14 @@ void label(const char *text, int x, int y, int size, Color color, bool center)
     for (; *text; text++, x += 6 * size)
     {
         static const unsigned char percent[] = {25, 26, 2, 4, 8, 11, 19};
-        const unsigned char *glyph = *text == '%' ? percent : font + (*text & 127) * 7;
+        static const unsigned char dot[] = {0, 0, 0, 0, 0, 12, 12};
+        static const unsigned char comma[] = {0, 0, 0, 0, 0, 12, 8};
+        static const unsigned char apostrophe[] = {12, 12, 8, 0, 0, 0, 0};
+        const unsigned char *glyph = *text == '%'    ? percent
+                                     : *text == '.'  ? dot
+                                     : *text == ','  ? comma
+                                     : *text == '\'' ? apostrophe
+                                                     : font + (*text & 127) * 7;
         for (int border = 1; border >= 0; border--)
             for (int row = 0; row < 7; row++)
             {
@@ -335,86 +428,36 @@ static void smoke(float x, float y, float strength)
         DrawCircle(px, py, 3 + u * 12, Fade(u < .16f ? ORANGE : INK, (1 - u) * .74f * strength));
     }
 }
-static void trail(int x, int y)
-{
-    int size = 24 + sinf(game.time * 74) * 6;
-    DrawTriangle((Vector2){x, y - 6}, (Vector2){x - size * 2, y + 7}, (Vector2){x, y + 6},
-                 Fade(SKYBLUE, .8f));
-    DrawTriangle((Vector2){x, y - 4}, (Vector2){x - size, y + 4}, (Vector2){x, y + 4}, CREAM);
-}
-static void orbit(void)
-{
-    DrawRectangleGradientV(0, 0, 512, 288, (Color){5, 12, 29, 255}, (Color){42, 61, 97, 255});
-    for (int i = 0; i < 200; i++)
-    {
-        int x = fmodf(4096 + i * 197 - game.scene * (13 + i % 36), 512);
-        DrawRectangle(x, i * 131 % 288, i % 6 == 0 ? 2 : 1, 1,
-                      Fade(CREAM, .63f + .34f * sinf(i + game.time * 3)));
-    }
-    DrawCircle(132, 843, 657, (Color){56, 108, 140, 255});
-    DrawCircle(132, 843, 651, MINT);
-    DrawCircle(132, 843, 648, (Color){51, 139, 145, 255});
-    DrawCircle(132, 843, 638, (Color){20, 66, 85, 255});
-}
-static void castStory(void)
+static void repairShip(void)
 {
     float t = game.scene;
-    if (game.mode == INTRO)
+    float x = mission()->exitX;
+    int count = game.mode == POWERED ? 3 : game.mode == REPAIR ? (int)t : 0;
+    ship(x, 3, -.17f * (1 - count / 3.f), count);
+    Pilot p = game.hero;
+    if (game.mode == REPAIR)
     {
-        float u = limit(t / 3, 0, 1), x = cam + 50 + 292 * u, y = 133 * (1 - u * u) + 4;
-        ship(x, y, -.17f - .16f * sinf(u * PI), t < 3 ? 3 : 0);
-        if (t > 2.65f)
-        {
-            float flight = limit((t - 2.65f) / 1.55f, 0, 1);
-            Pilot p = game.hero;
-            p.x = cam + 312 - 191 * flight;
-            p.y = 43 * (1 - flight) + 80 * sinf(flight * PI);
-            p.duck = t > 4.15f && t < 5;
-            morby(p, true);
-        }
-        if (t >= 3)
-            for (int i = 0; i < 3; i++)
-            {
-                float arc = limit((t - 3) / 1.35f, 0, 1), leave = limit((t - 5.8f - .18f * i) / 2.4f, 0, 1);
-                float px = cam + 342 + (i - 1) * 70 * arc - 495 * leave * leave;
-                float py = 24 - 9 * arc + 89 * sinf(arc * PI) + leave * (91 + 25 * i);
-                part(i, px, py, 29, 1, arc < 1 ? arc * PI * 2 : 0);
-                float descend = limit((t - 4) / 1.8f, 0, 1);
-                model(FLIER, px, py + 23 + 210 * (1 - descend), 32, 1, 1, 0, .4f, 1, false);
-            }
+        float u = t - count;
+        p.x = x - 54;
+        p.duck = true;
+        part(count, x - 38 + (13 + 24 * count) * u, 25 + 23 * sinf(u * PI), 30, .8f, u * PI * 2);
     }
-    else if (game.mode == LAUNCH)
-    {
-        if (t < 2.6f)
-            ship(1988 + fmaxf(0, t - 1) * 130, t * t * 34, .12f * t, 3);
-        else
-            ship(cam - 58 + (t - 2.6f) * 225, 95 + 15 * (t - 2.6f), .14f, 3);
-    }
-    else
-    {
-        int count = game.mode == POWERED ? 3 : game.mode == REPAIR ? (int)t : 0;
-        ship(1988, 3, -.17f * (1 - count / 3.f), count);
-        Pilot p = game.hero;
-        if (game.mode == REPAIR)
-        {
-            float u = t - count;
-            p.x = 1934;
-            p.duck = true;
-            part(count, 1950 + (13 + 24 * count) * u, 25 + 23 * sinf(u * PI), 30, .8f, u * PI * 2);
-        }
-        morby(p, true);
-    }
+    morby(p, true);
 }
 static void drawCast(void)
 {
-    if (game.mode == INTRO || (game.mode >= WRECK && game.mode <= LAUNCH))
+    if (game.mode >= WRECK && game.mode <= POWERED)
     {
-        castStory();
+        repairShip();
         return;
     }
-    if (game.mode == ESCAPED)
-        return;
-    ship(1988, 3, -.17f, 0);
+    if (game.stage == FLOODGATE)
+        ship(mission()->exitX, 3, -.17f, 0);
+    else
+        model(game.stage == STARBASE   ? POD
+              : game.stage == BONEYARD ? SMUGGLER
+                                       : ROYAL,
+              mission()->exitX, 24 + 2 * sinf(game.time * 4), -4, 1.25f, 1.25f, 0, .4f, 1.26f, false);
     for (int i = 0; i < CRATES; i++)
         if (game.crates[i].hp)
             model(BOX, game.crates[i].x, 0, 2, 1, 1, 0, .72f, 1.13f, false);
@@ -432,24 +475,37 @@ static void drawCast(void)
 static void effects(void)
 {
     float t = game.scene;
-    if (game.mode == INTRO)
-    {
-        float u = limit(t / 3, 0, 1);
-        smoke(cam + 12 + 292 * u, 133 * (1 - u * u) + 39, 1);
-        if (t >= 3 && t < 3.19f)
-            DrawRectangle(0, 0, 512, 288, Fade(CREAM, 1 - (t - 3) / .19f));
-    }
-    else if (game.mode == LAUNCH)
-    {
-        if (t < 2.6f)
-            trail(1988 - cam - 46 + fmaxf(0, t - 1) * 130, 203 - t * t * 34 + 6 * t);
-        else
-            trail(-104 + (t - 2.6f) * 225, 115 - 15 * (t - 2.6f));
-    }
-    else if (game.mode != POWERED && game.mode != ESCAPED && cam > 1410)
-        smoke(1963, 37, game.mode == REPAIR ? 1 - t / 3 : 1);
+    if (game.stage == FLOODGATE && game.mode != POWERED && cam > mission()->exitX - 570)
+        smoke(mission()->exitX - 25, 37, game.mode == REPAIR ? 1 - t / 3 : 1);
     if (game.mode == PLAY || game.mode == PRACTICE)
     {
+        if (game.stage == INFERNO)
+            for (int i = 0; i < VENTS; i++)
+            {
+                int x = ventX(i) - cam;
+                if (x < -24 || x > 536)
+                    continue;
+                float phase = ventTime(i);
+                DrawRectangle(x - 18, 224, 36, 6, INK);
+                for (int j = -3; j <= 3; j++)
+                    DrawRectangle(x + 5 * j - 1, 225, 3, 4, phase > 2 ? AMBER : MAROON);
+                if (phase > 2)
+                    for (int j = 0; j < 20; j++)
+                    {
+                        float u = fmodf(t * 2.7f + j * .173f, 1);
+                        int height = phase < 3 ? 14 : 49;
+                        DrawCircle(x + 13 * sinf(j * 31), 224 - height * u,
+                                   (phase < 3 ? 2 : 7) * (1 - u * .68f),
+                                   Fade(j % 2 ? ORANGE : CREAM, 1 - u * .65f));
+                    }
+                if (phase > 2 && phase < 3)
+                    label("!", x, 171, 2, AMBER, true);
+            }
+        if (game.stage == STARBASE && game.relays < 2 && boss()->x - cam < 565)
+            DrawCircleLines(boss()->x - cam, 181, 64, MINT);
+        for (int i = 0; i < CRATES; i++)
+            if (game.crates[i].hp && game.crates[i].supply)
+                label("+", game.crates[i].x - cam, 205, 2, MINT, true);
         for (int i = 0; i < 3; i++)
         {
             Part c = game.parts[i];
@@ -459,11 +515,23 @@ static void effects(void)
         for (int i = 0; i < FOES; i++)
         {
             Enemy e = game.foes[i];
-            if (e.hp <= 0 || e.type == WARDEN || e.x < cam - 15 || e.x > cam + 527)
+            if (e.hp <= 0 || e.type >= WARDEN || e.x < cam - 15 || e.x > cam + 527)
                 continue;
-            if (e.part)
-                label("PART", e.x - cam, 160 - e.y, 1, MINT, true);
-            if (e.fire < .38f)
+            if (e.part || e.type == RELAY)
+                label(e.part ? "PART" : "RELAY", e.x - cam, 151 - e.y, 1, MINT, true);
+            if (buried(e))
+            {
+                for (int j = 0; j < 21; j++)
+                {
+                    float u = fmodf(game.time * 2 + j * .37f, 1);
+                    DrawCircle(e.x - cam + 18 * sinf(j * 23) - e.dir * 25 * u, 224 - 9 * sinf(PI * u),
+                               4 - u * 3, Fade(j % 2 ? BROWN : AMBER, 1 - u));
+                }
+            }
+            if (e.type == RIFLEMAN && e.fire < .76f)
+                DrawRectangle(e.dir < 0 ? 0 : e.x - cam, 203, e.dir < 0 ? e.x - cam : WIDTH - e.x + cam,
+                              e.fire < .18f ? 2 : 1, Fade(RED, .78f));
+            if (e.fire > 0 && e.fire < .38f && e.type != RELAY)
                 label("!", e.x - cam, 166 - e.y, 1, AMBER, true);
         }
         for (int i = 0; i < SHOTS; i++)
@@ -472,8 +540,14 @@ static void effects(void)
             if (!s.live)
                 continue;
             int x = s.x - cam, y = 226 - s.y - bump;
-            if (s.kind == HOT)
+            if (hostile(s.kind))
             {
+                if (s.kind == SHELL)
+                {
+                    int mark = x + s.vx * (1 - s.age);
+                    DrawRectangle(mark - 34, 222, 68, 3, Fade(RED, .7f));
+                    label("!", mark, 210, 1, CREAM, true);
+                }
                 DrawCircle(x, y, 7, Fade(ORANGE, .5f));
                 DrawCircle(x, y, 5, MAROON);
                 DrawCircle(x, y, 4, ORANGE);
@@ -522,12 +596,15 @@ static void effects(void)
 }
 void drawScene(void)
 {
+    if (game.mode == INTRO || game.mode == LAUNCH || game.mode == CLEARED || game.mode == ESCAPED)
+    {
+        drawMovie();
+        return;
+    }
     cam = roundf(game.cam);
     bump = settings.screenShake ? roundf(game.shake * sinf(game.time * 132)) : 0;
-    if (game.mode == INTRO)
-        cam = 1250 + fminf(3, game.scene) * 100;
-    if (game.mode >= WRECK && game.mode <= LAUNCH)
-        cam = 1680;
+    if (game.mode >= WRECK && game.mode <= POWERED)
+        cam = mission()->exitX - 308;
     Vector2 shade = {game.hero.x - cam, 1 - game.hero.y / 110};
     SetShaderValue(paint.shader, shadow, &shade, SHADER_UNIFORM_VEC2);
     BeginTextureMode(actors);
@@ -538,10 +615,7 @@ void drawScene(void)
     EndTextureMode();
     BeginTextureMode(canvas);
     ClearBackground(INK);
-    if (game.mode == ESCAPED || (game.mode == LAUNCH && game.scene >= 2.6f))
-        orbit();
-    else
-        terrain();
+    terrain();
     Rectangle src = {0, 0, WIDTH, -HEIGHT};
     // One-pixel silhouette around the transparent cast layer.
     for (int s = -1; s <= 1; s += 2)

@@ -12,15 +12,29 @@ void applyVolume(void)
         SetMasterVolume(settings.muted ? 0.f : settings.volume / 100.f);
 }
 
+// A two-bar bass ostinato, detuned fifths, descending bell and kick.
+static float score(float t)
+{
+    static const float notes[] = {55, 55, 82.407f, 55, 65.406f, 65.406f, 49, 41.203f};
+    int step = (int)(4 * t);
+    float beat = t - step * .25f, root = notes[(step / 4) % 8];
+    float bass = sinf(2 * PI * root * beat) + .43f * sinf(4 * PI * root * beat);
+    float kick = sinf(2 * PI * (46 * beat - 1.6f * expf(-beat * 48)));
+    float bell = sinf(2 * PI * root * 8 * fmodf(t, 1));
+    float pad = sinf(2 * PI * 82.41f * t) + sinf(2 * PI * 82.9f * t);
+    return .28f * bass * expf(-beat * 10) + (step % 4 ? 0 : .7f * kick * expf(-beat * 19)) +
+           .13f * bell * expf(-fmodf(t, 1) * 4) + .14f * pad;
+}
+
 static void loadSounds(void)
 {
     InitAudioDevice();
     if (!IsAudioDeviceReady())
         return;
     applyVolume();
-    const float tones[SOUND_COUNT][3] = {{440, 880, .22f}, {148, 481, .24f}, {1180, 175, .126f},
-                                         {231, 49, .46f},  {110, 24, .66f},  {299, 86, .23f},
-                                         {44, 440, 1.9f},  {392, 1175, .55f}};
+    const float tones[SOUND_COUNT][3] = {
+        {440, 880, .22f}, {148, 481, .24f}, {1180, 175, .126f}, {231, 49, .46f}, {110, 24, .66f},
+        {299, 86, .23f},  {44, 440, 1.9f},  {392, 1175, .55f},  {55, 55, 8},     {193, 460, 1.42f}};
     for (int i = 0; i < SOUND_COUNT; i++)
     {
         int frames = 22050 * tones[i][2];
@@ -34,7 +48,13 @@ static void loadSounds(void)
             float wave = sinf(phase);
             if (i == BOOM || i == ENGINE || i == SHOT)
                 wave += GetRandomValue(-500, 500) * .001f;
-            samples[j] = (short)(wave * (1 - u) * (1 - u) * (i == SHOT ? 3800 : 6700));
+            if (i == HUNT)
+                wave = score(j / 22050.f) * fminf(1, (1 - u) * 7);
+            else if (i == SIREN)
+                wave = (.5f * sinf(phase) + .35f * sinf(phase * 1.03f)) * sinf(PI * u * 4);
+            else
+                wave *= (1 - u) * (1 - u);
+            samples[j] = (short)(wave * (i == SHOT ? 3800 : 6700));
         }
         sounds[i] = LoadSoundFromWave((Wave){frames, 22050, 16, 1, samples});
         MemFree(samples);
@@ -44,6 +64,13 @@ void cue(Cue sound)
 {
     if (!settings.muted && settings.volume && sounds[sound].frameCount)
         PlaySound(sounds[sound]);
+}
+void stopMovieAudio(void)
+{
+    const Cue cues[] = {HUNT, SIREN, ENGINE};
+    for (int i = 0; i < 3; i++)
+        if (sounds[cues[i]].frameCount)
+            StopSound(sounds[cues[i]]);
 }
 static void frame(void)
 {

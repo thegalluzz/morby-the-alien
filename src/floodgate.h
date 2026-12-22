@@ -15,8 +15,8 @@ enum
     WIDTH = 512,
     HEIGHT = 288,
     FLOOR_Y = 226,
-    FOES = 12,
-    CRATES = 8,
+    FOES = 32,
+    CRATES = 14,
     SHOTS = 96,
     PARTICLES = 300
 };
@@ -32,6 +32,7 @@ typedef enum
     REPAIR,
     POWERED,
     LAUNCH,
+    CLEARED,
     ESCAPED,
     LOST
 } Mode;
@@ -39,12 +40,48 @@ typedef enum
 {
     GUARD,
     DRONE,
-    WARDEN
+    SNAPPER,
+    MORTAR,
+    MARINE,
+    CRAWLER,
+    RELAY,
+    RIFLEMAN,
+    BURROWER,
+    IMMORTAL,
+    WASP,
+    WARDEN,
+    JAILOR,
+    KING,
+    OVERLORD
 } EnemyKind;
+typedef enum
+{
+    FLOODGATE,
+    STARBASE,
+    BONEYARD,
+    INFERNO,
+    STAGES
+} Stage;
+typedef struct
+{
+    int x;
+    EnemyKind type;
+    int part;
+} Spawn;
+typedef struct
+{
+    const char *name, *boss, *order, *tip, *exitName;
+    int seconds, exitX, bossHP;
+    int crates[CRATES];
+    int count;
+    const Spawn *wave;
+} Mission;
+extern const Mission missions[STAGES];
 typedef enum
 {
     PULSE,
     HOT,
+    SHELL,
     BOMB
 } ShotKind;
 typedef enum
@@ -63,6 +100,8 @@ typedef enum
     ALARM,
     ENGINE,
     CHIME,
+    HUNT,
+    SIREN,
     SOUND_COUNT
 } Cue;
 typedef struct
@@ -79,13 +118,14 @@ typedef struct
 {
     EnemyKind type;
     float home, x, y, fire, flash, recoil, fall;
-    int hp, dir, part, cycle;
+    int hp, dir, part, cycle, phase;
     bool walk;
 } Enemy;
 typedef struct
 {
     float x;
     int hp;
+    bool supply;
 } Crate;
 typedef struct
 {
@@ -106,6 +146,8 @@ typedef struct
 typedef struct
 {
     Mode mode, beforePause;
+    Stage stage;
+    int entryScore, relays;
     float time, scene, remaining, cam, shake, notice;
     const char *message;
     int lesson, score, bombs, nextParticle;
@@ -124,6 +166,12 @@ typedef struct
 } Input;
 
 extern Game game;
+static inline const Mission *mission(void) { return &missions[game.stage]; }
+static inline Enemy *boss(void) { return &game.foes[mission()->count - 1]; }
+static inline bool flying(EnemyKind kind) { return kind == DRONE || kind == WASP; }
+static inline bool beast(EnemyKind kind) { return kind == SNAPPER || kind == BURROWER; }
+static inline bool buried(Enemy e) { return e.type == BURROWER && e.fire > .4f; }
+static inline bool hostile(ShotKind kind) { return kind == HOT || kind == SHELL; }
 typedef struct
 {
     int volume;
@@ -136,11 +184,21 @@ extern const char *partNames[3];
 static inline float limit(float n, float lo, float hi) { return fminf(hi, fmaxf(lo, n)); }
 static inline int collected(void) { return game.parts[0].taken + game.parts[1].taken + game.parts[2].taken; }
 void resetGame(Mode mode);
+void startStage(Stage stage, int score);
+void finishMovie(void);
+void updateMovie(float dt);
+float ventTime(int index);
+int ventX(int index);
+enum
+{
+    VENTS = 6
+};
 void enter(Mode mode);
 void tick(Input input, float dt);
 Pose pose(Pilot p);
 float objective(void);
 void cue(Cue sound);
+void stopMovieAudio(void);
 void loadScene(void);
 void unloadScene(void);
 void drawScene(void);
