@@ -1,9 +1,13 @@
 #include "floodgate.h"
 
 bool touch;
-static Rectangle tutorial = {90, 127, 104, 28}, startButton = {202, 127, 116, 28},
-                 action = {185, 127, 142, 28};
-static Rectangle options = {326, 127, 96, 28}, pauseOptions = {260, 137, 96, 28}, resume = {156, 137, 96, 28};
+enum { NEW_GAME, TUTORIAL, OPTIONS, REPLAY_OPENING };
+static const Rectangle choices[] = {{282, 130, 178, 32}, {282, 167, 178, 30},
+                                    {282, 202, 178, 30}, {282, 237, 178, 28}};
+static int selection;
+static bool canReplay;
+static Rectangle action = {185, 127, 142, 28};
+static Rectangle pauseOptions = {260, 137, 96, 28}, resume = {156, 137, 96, 28};
 static Rectangle quieter = {132, 106, 28, 27}, louder = {352, 106, 28, 27}, track = {168, 106, 176, 27};
 static Rectangle mute = {122, 145, 76, 27}, music = {204, 145, 88, 27}, shake = {298, 145, 92, 27};
 static Rectangle back = {201, 202, 110, 27}, silent = {396, 6, 108, 22};
@@ -152,6 +156,35 @@ static void adjustSettings(const bool *key)
     if (!held)
         dragging = false;
 }
+
+static void selectMenu(const bool *key)
+{
+    int count = canReplay ? 4 : 3;
+    int move = key[KEY_DOWN] - key[KEY_UP];
+    if (move)
+    {
+        selection = (selection + move + count) % count;
+        cue(BLIP);
+    }
+    int choice = key[KEY_ENTER] ? selection : -1;
+    const int shortcuts[] = {KEY_M, KEY_T, KEY_V, KEY_R};
+    for (int i = 0; i < count; i++)
+        if (key[shortcuts[i]] || clicked(choices[i]))
+            choice = i;
+    if (choice < 0)
+        return;
+    selection = NEW_GAME;
+    if (choice == OPTIONS)
+    {
+        settingsOpen = true;
+        cue(BLIP);
+    }
+    else if (choice == TUTORIAL)
+        resetGame(PRACTICE);
+    else
+        beginIntro(choice == NEW_GAME);
+}
+
 void handleInput(Input *input)
 {
     static bool oldJump, oldBomb, blockClick;
@@ -184,8 +217,7 @@ void handleInput(Input *input)
         adjustSettings(key);
         return;
     }
-    if ((game.mode == BRIEFING && (clicked(options) || key[KEY_V])) ||
-        (game.mode == PAUSE && (clicked(pauseOptions) || key[KEY_V])))
+    if (game.mode == PAUSE && (clicked(pauseOptions) || key[KEY_V]))
     {
         settingsOpen = true;
         cue(BLIP);
@@ -199,6 +231,8 @@ void handleInput(Input *input)
     }
     if (game.mode == INTRO || game.mode == LAUNCH)
     {
+        if (game.mode == INTRO)
+            canReplay = true;
         if (game.waitingForAudio && game.time >= .5f && (clicked(silent) || key[KEY_S]))
         {
             settings.muted = true;
@@ -243,12 +277,7 @@ void handleInput(Input *input)
         switch (game.mode)
         {
         case BRIEFING:
-            if (enterKey || clicked(tutorial))
-                resetGame(PRACTICE);
-            else if (m || clicked(startButton))
-                beginIntro(true);
-            else if (clicked(skip) || key[KEY_R])
-                beginIntro(false);
+            selectMenu(key);
             break;
         case TRAINED:
             if (use || m)
@@ -349,23 +378,39 @@ static void strip(void)
     panel(33, 260, 446, 21);
     label("A D MOVE   W S AIM / DUCK   SPACE JUMP   J/CLICK FIRE   K BOMB", 256, 267, 1, CREAM, true);
 }
-static void brief(bool trained)
+static void mainMenu(void)
+{
+    label("T H E   A L I E N", 371, 99, 2, CREAM, true);
+    const char *names[] = {"NEW GAME", "TUTORIAL", "SETTINGS", "REPLAY INTRO"};
+    const char *keys[] = {"ENTER", "T", "V", "R"};
+    for (int i = 0; i < (canReplay ? 4 : 3); i++)
+    {
+        Rectangle r = choices[i];
+        bool focus = i == selection;
+        bool hover = !touch && CheckCollisionPointRec(cursor, r);
+        Color edge = hover ? CREAM : focus ? AMBER : (Color){89, 114, 139, 255};
+        DrawRectangleRec(r, focus ? (Color){116, 46, 19, 255} : (Color){9, 14, 28, 230});
+        DrawRectangleLinesEx(r, 1, edge);
+        DrawRectangle(r.x + 1, r.y + 1, 4, r.height - 2, focus ? AMBER : edge);
+        int y = r.y + r.height / 2;
+        if (focus)
+            label(">", r.x + 14, y - 7, 2, AMBER, false);
+        label(names[i], r.x + 33, y - (i == REPLAY_OPENING ? 4 : 7), i == REPLAY_OPENING ? 1 : 2,
+              focus ? AMBER : CREAM, false);
+        if (!touch)
+            label(keys[i], r.x + 155, y - 4, 1, focus ? CREAM : MINT, true);
+    }
+}
+
+static void trained(void)
 {
     panel(76, 14, 360, 149);
-    label(trained ? "TRAINING COMPLETE" : "MISSION 01   /   FLOODGATE", 256, 27, 1, MINT, true);
-    label(trained ? "READY TO DEPLOY" : "MORBY THE ALIEN", 256, 45, trained ? 2 : 3, AMBER, true);
+    label("TRAINING COMPLETE", 256, 27, 1, MINT, true);
+    label("READY TO DEPLOY", 256, 45, 2, AMBER, true);
     label("RECOVER THE POWER CELL AND GYRO FROM MARKED ENEMIES", 256, 81, 1, CREAM, true);
     label("BEAT THE WARDEN FOR THE DRIVE CORE", 256, 95, 1, CREAM, true);
     label("REACH THE WRECK IN 90 SECONDS AND REPAIR YOUR SHIP", 256, 109, 1, AMBER, true);
-    if (trained)
-        button(action, "START MISSION", true);
-    else
-    {
-        button(skip, "INTRO", false);
-        button(tutorial, touch ? "TUTORIAL" : "TUTORIAL ENTER", false);
-        button(startButton, touch ? "START MISSION" : "START MISSION M", true);
-        button(options, touch ? "SETTINGS" : "SETTINGS V", false);
-    }
+    button(action, touch ? "NEW GAME" : "NEW GAME  ENTER", true);
     if (!touch)
         strip();
 }
@@ -477,8 +522,10 @@ void drawUI(void)
         button(skip, "SKIP", false);
         break;
     case BRIEFING:
+        mainMenu();
+        break;
     case TRAINED:
-        brief(mode == TRAINED);
+        trained();
         break;
     case PLAY:
     case PRACTICE:

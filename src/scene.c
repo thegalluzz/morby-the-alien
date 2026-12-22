@@ -597,7 +597,8 @@ static void effects(void)
 }
 void drawScene(void)
 {
-    if (game.mode == INTRO || game.mode == LAUNCH || game.mode == CLEARED || game.mode == ESCAPED)
+    if (game.mode == BRIEFING || game.mode == INTRO || game.mode == LAUNCH || game.mode == CLEARED ||
+        game.mode == ESCAPED)
     {
         drawMovie();
         return;

@@ -8,7 +8,7 @@ enum
     CANOPY,
     PLATES
 };
-static Texture2D plate[PLATES], bloom, noise, horizon;
+static Texture2D plate[PLATES], bloom, noise, horizon, title;
 static Shader grade, flame;
 static int ageLocation;
 static RenderTexture2D film;
@@ -155,6 +155,7 @@ void loadCinema(void)
     ageLocation = GetShaderLocation(flame, "age");
     film = LoadRenderTexture(WIDTH, HEIGHT);
     horizon = nightSide();
+    title = LoadTexture("assets/title.png");
     hull = LoadMaterialDefault();
     hull.shader = LoadShaderFromMemory(vertex, fragment);
     basis = GetShaderLocation(hull.shader, "basis");
@@ -172,6 +173,7 @@ void unloadCinema(void)
     UnloadTexture(bloom);
     UnloadTexture(noise);
     UnloadTexture(horizon);
+    UnloadTexture(title);
     UnloadShader(grade);
     UnloadShader(flame);
     UnloadRenderTexture(film);
@@ -949,8 +951,16 @@ void drawMovie(void)
     BeginTextureMode(film);
     ClearBackground(black);
     BeginMode2D(frame);
-    bool still = game.mode == CLEARED || game.mode == ESCAPED;
-    if (game.waitingForAudio)
+    bool still = game.mode == BRIEFING || game.mode == CLEARED || game.mode == ESCAPED;
+    if (game.mode == BRIEFING)
+    {
+        darkOrbit(5 + 4 * sinf(clockTime * .13f));
+        glow(90, 121, 427, 320, (Color){34, 123, 184, 255}, .54f);
+        pilot(156, 204, 9.2f, -.063f, 0, false);
+        DrawRectangleGradientV(0, 236, WIDTH, 52, BLANK, Fade(black, .8f));
+        DrawTexture(title, 254, 32, WHITE);
+    }
+    else if (game.waitingForAudio)
     {
         if (game.time >= .5f)
         {

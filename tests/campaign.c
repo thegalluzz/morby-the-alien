@@ -131,6 +131,9 @@ int main(void)
     checkOpening();
     waitUntil(BRIEFING, 29);
     settings.muted = false;
+    beginIntro(true);
+    waitUntil(PLAY, 29);
+    assert(game.stage == FLOODGATE && game.score == 0 && game.remaining == mission()->seconds);
     resetGame(PRACTICE);
     for (int i = 0; i < 600 && game.mode == PRACTICE; i++)
         simulate((Input){.dir = 1, .fire = true, .jump = game.lesson == 1});
