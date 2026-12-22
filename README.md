@@ -19,10 +19,10 @@ Move with **A/D**, aim up with **W**, crouch with **S**, and jump with **Space**
 
 Select **New Game** or press **Enter** to watch the opening and start Floodgate. Press **T** for the tutorial or **V** for settings. Touch controls are available on mobile.
 
-Use **E** to repair and launch, **Enter** to continue or skip, and **R** to replay a [cutscene](docs/cinematics.jpg) on the mission clear screen or the opening when you return to the menu.
+Press **E** to repair and launch. **Enter** continues or skips a scene. **R** replays the [cutscene](docs/cinematics.jpg) on a mission clear screen or the opening when you return to the menu.
 
 ## 3D models
 
-The [original models](assets/Floodgate.blend), [campaign models](assets/Campaign.blend) and [Starbase exterior and hangar](assets/Starbase.blend) were made in Blender.
+Blender files: [original models](assets/Floodgate.blend), [campaign cast](assets/Campaign.blend), [Starbase](assets/Starbase.blend) and [cinematic sets](assets/Cinema.blend).
 
 ![Blender render of Morby, a guard, a drone, and the Warden](docs/models.png)
