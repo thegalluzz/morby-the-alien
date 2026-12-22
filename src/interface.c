@@ -19,6 +19,7 @@ static Vector2 cursor;
 static bool pressed;
 static bool clicked(Rectangle rect) { return pressed && CheckCollisionPointRec(cursor, rect); }
 #ifdef PLATFORM_WEB
+#include <emscripten/emscripten.h>
 #include <emscripten/html5.h>
 // Keep short taps until the next render frame, including on slow phones.
 static bool pending, mouseHeld;
@@ -69,6 +70,8 @@ static bool mouseEvent(int event, const EmscriptenMouseEvent *e, void *unused)
 }
 void initInput(void)
 {
+    // Hide keyboard shortcuts on a phone even before the first tap.
+    touch = EM_ASM_INT({ return window.matchMedia('(pointer: coarse)').matches; });
     emscripten_set_touchstart_callback("#canvas", NULL, true, touchEvent);
     emscripten_set_touchmove_callback("#canvas", NULL, true, touchEvent);
     emscripten_set_touchend_callback("#canvas", NULL, true, touchEvent);
@@ -395,8 +398,8 @@ static void mainMenu(void)
         int y = r.y + r.height / 2;
         if (focus)
             label(">", r.x + 14, y - 7, 2, AMBER, false);
-        label(names[i], r.x + 33, y - (i == REPLAY_OPENING ? 4 : 7), i == REPLAY_OPENING ? 1 : 2,
-              focus ? AMBER : CREAM, false);
+        label(names[i], r.x + (touch ? r.width / 2 : 33), y - (i == REPLAY_OPENING ? 4 : 7),
+              i == REPLAY_OPENING ? 1 : 2, focus ? AMBER : CREAM, touch);
         if (!touch)
             label(keys[i], r.x + 155, y - 4, 1, focus ? CREAM : MINT, true);
     }
