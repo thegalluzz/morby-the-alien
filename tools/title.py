@@ -258,7 +258,55 @@ def fader(height):
     return knob
 
 
-sheet = Image.new('RGBA', (256, 149))
+def grenade():
+    sprite = Image.new('RGBA', (20, 16))
+    pen = ImageDraw.Draw(sprite)
+    pen.ellipse((4, 4, 15, 15), '#0e1016')
+    pen.ellipse((5, 5, 14, 14), '#434c2f')
+    for row, shades in enumerate([['#ffef9a', '#d2db72', '#9caa4c'],
+                                  ['#d2da72', '#a8bb59', '#809135'],
+                                  ['#909e45', '#6e812d', '#655c2b']]):
+        for i, tint in enumerate(shades):
+            x, y = 6+3*i, 6+3*row
+            pen.rectangle((x, y, x+1, y+1), tint)
+    pen.rectangle((7, 2, 12, 4), '#a4a8a2')
+    pen.line((7, 1, 13, 1, 16, 5, 16, 10), '#ffc854')
+    pen.ellipse((3, 0, 7, 4), outline='#ffebe0')
+    pen.line((9, 3, 12, 3), '#504337')
+    return sprite
+
+
+def firearm(i):
+    sprite = Image.new('RGBA', (34, 16))
+    pen = ImageDraw.Draw(sprite)
+    color = ['#52e9e9', '#ffc742', '#6dd5ff', '#fff2c7', '#ff5635', '#efa543'][i]
+    pen.polygon([(1, 5), (10, 5), (10, 8), (2, 11)], '#bc8f54')
+    pen.polygon([(7, 7), (15, 7), (10, 15), (6, 15)], '#635246')
+    pen.rectangle((7, 4, 21, 10), '#666a6b')
+    pen.line((8, 4, 21, 4), '#e0eddf')
+    pen.rectangle((14, 5, 20, 9), color)
+    pen.rectangle((11, 6, 19, 7), '#1f2629')
+    if i == 3:
+        pen.rectangle((8, 1, 16, 2), '#d5d9cb')
+        pen.point((16, 2), '#ff591c')
+    if i in (1, 5):
+        pen.ellipse((10, 7, 17, 14), '#b97731')
+        pen.ellipse((12, 9, 15, 12), '#252936')
+    else:
+        pen.rectangle((14, 10, 17, 13), '#95815c')
+    for y in ([5, 7, 9] if i in (1, 5) else [5, 9] if i else [6, 7]):
+        pen.line((20, y, 32, y), '#a8aeb6' if i != 2 else '#4cafff')
+    if i == 2:
+        for x in range(22, 32, 4):
+            pen.rectangle((x, 4, x+1, 10), '#62ffff')
+    else:
+        w = [3, 2, 0, 2, 7, 5][i]
+        pen.rectangle((31-w, 4, 30, 10), color)
+        pen.line((31-w, 4, 30, 4), '#fff3d4')
+    return sprite
+
+
+sheet = Image.new('RGBA', (256, 165))
 sheet.paste(logo, (0, 0))
 sheet.paste(swipe(), (0, 96))
 sheet.paste(tracer(), (0, 132))
@@ -270,4 +318,16 @@ for i, ramp in enumerate(['0b0c12 202022 3a3b32 716c57 b49f72 534938',
     sheet.paste(casting(ramp), (160+i*17, 132))
 sheet.paste(fader(11), (211, 132))
 sheet.paste(fader(17), (218, 132))
+sheet.paste(grenade(), (0, 149))
+for i in range(6):
+    sheet.paste(firearm(i), (20+i*34, 149))
+pen = ImageDraw.Draw(sheet)
+for i, row in enumerate(['  ####        ####  ', ' ######      ###### ',
+                         '##    ##    ##    ##', '##     ######     ##',
+                         '##      ####      ##', '##     ######     ##',
+                         '##    ##    ##    ##', ' ######      ###### ',
+                         '  ####        ####  ']):
+    for j, pixel in enumerate(row):
+        if pixel == '#':
+            pen.point((224+j, 152+i), '#b8fff6' if i < 5 else '#5ecfbb')
 sheet.save(ASSETS/'title.png', optimize=True)
