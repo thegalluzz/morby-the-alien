@@ -17,13 +17,13 @@ Run these commands from the repository root with GNU Make. The raylib headers an
 
 Select **New Game** or press **Enter** to start. Press **T** for optional practice or **V** for settings.
 
-Move with **A/D**, jump with **Space**, aim up with **W** and crouch or shoot down in midair with **S**. Hold **J** to fire or hold the left mouse button to aim and fire. Throw a grenade with **K** or right-click a target. On mobile, drag **Fire** to aim and tap **Bomb** to throw.
+Move with **A/D**, jump with **Space**, aim up with **W** and crouch or shoot down in midair with **S**. Hold **J** to fire or hold the left mouse button to aim and fire. Throw a grenade with **E** or right-click a target. On mobile, drag **Fire** to aim and tap **Bomb** to throw.
 
 Walk over drops to equip weapons or replenish armor and grenades. The Pulse Rifle returns when a weapon runs dry. **P** pauses. After a defeat, **Enter** retries the mission and **B** retries the boss when available.
 
 Select the speaker to drag the volume slider or mute the game. **−** and **+** adjust volume in 5% steps.
 
-Press **E** to repair and launch. **Enter** continues or skips a scene. **R** replays the [cutscene](docs/cinematics.jpg) on a mission clear screen or the opening when you return to the menu.
+At the wreck, press **E** to repair and launch. **Enter** continues or skips a scene. **R** replays the [cutscene](docs/cinematics.jpg) on a mission clear screen or the opening when you return to the menu.
 
 ## 3D models
 

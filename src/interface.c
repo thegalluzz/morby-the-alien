@@ -443,7 +443,7 @@ void handleInput(Input *input)
                  !CheckCollisionPointRec(target, volumeOpen() ? volumeBar : audioButton) &&
                  !(game.mode == PRACTICE && CheckCollisionPointRec(target, skip));
     input->lobX = target.x;
-    input->bomb = input->lob || key[KEY_K] || (bomb && !oldBomb);
+    input->bomb = input->lob || key[KEY_E] || (bomb && !oldBomb);
     oldJump = jump;
     oldBomb = bomb;
     input->fire = key[KEY_J] || IsKeyDown(KEY_J) || (touch && (trigger || holding(pad[5])));
@@ -611,7 +611,7 @@ static void bar(int x, int y, int w, float f)
 static void strip(void)
 {
     panel(33, 260, 446, 21);
-    label("W S AIM / DUCK   SPACE JUMP   J / CLICK FIRE   K / RIGHT CLICK GRENADE", 256, 267, 1, CREAM, true);
+    label("W S AIM / DUCK   SPACE JUMP   J / CLICK FIRE   E / RIGHT CLICK GRENADE", 256, 267, 1, CREAM, true);
 }
 static void mainMenu(void)
 {
@@ -702,7 +702,7 @@ static void fieldPrompt(void)
     case RUN_HINT: key = touch ? "RIGHT" : "D"; action = "MOVE OUT"; break;
     case FIRE_HINT: key = touch ? "FIRE" : "J / CLICK"; action = "BREAK THE CRATE"; break;
     case GRENADE_HINT:
-        key = grenade ? (touch ? "TAP BOMB" : "K / RIGHT CLICK") : (touch ? "DUCK + FIRE" : "S + J");
+        key = grenade ? (touch ? "TAP BOMB" : "E / RIGHT CLICK") : (touch ? "DUCK + FIRE" : "S + J");
         action = grenade ? "LOB A GRENADE" : "SHOOT THE LOW VENT";
         break;
     case JUMP_HINT: key = touch ? "JUMP" : "SPACE"; action = "CLEAR THE SHOCKWAVE"; break;
@@ -740,7 +740,7 @@ static void equipmentBar(void)
     if (game.plating)
         DrawRectangle(84, 18, game.plating * 23, 2, MINT);
     if (!touch)
-        label("K", 82, 29, 1, game.hint == GRENADE_HINT ? AMBER : CREAM, false);
+        label("E", 82, 29, 1, game.hint == GRENADE_HINT ? AMBER : CREAM, false);
     grenadeIcon(92, 24);
     label(TextFormat("%02d", game.bombs), 113, 29, 1, game.bombs ? AMBER : GRAY, false);
     if (game.pickupTime > 0 && game.pickup == KIT)
