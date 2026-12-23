@@ -15,9 +15,11 @@ Run these commands from the repository root with GNU Make. The raylib headers an
 
 ## Controls
 
-Move with **A/D**, aim up with **W**, crouch with **S**, and jump with **Space**. Hold **J** to fire or hold the left mouse button to aim and fire. Press **K** to throw a bomb and **P** to pause.
+Select **New Game** or press **Enter** to start. Press **T** for optional practice or **V** for settings.
 
-Select **New Game** or press **Enter** to watch the opening and start Floodgate. Press **T** for the tutorial or **V** for settings. Touch controls are available on mobile.
+Move with **A/D**, jump with **Space**, aim up with **W** and crouch or shoot down in midair with **S**. Hold **J** to fire or hold the left mouse button to aim and fire. Throw a grenade with **K** or right-click a target. On mobile, drag **Fire** to aim and tap **Bomb** to throw.
+
+Walk over drops to equip weapons or replenish armor and grenades. The Pulse Rifle returns when a weapon runs dry. **P** pauses. After a defeat, **Enter** retries the mission and **B** retries the boss when available.
 
 Select the speaker to drag the volume slider or mute the game. **−** and **+** adjust volume in 5% steps.
 
@@ -25,6 +27,6 @@ Press **E** to repair and launch. **Enter** continues or skips a scene. **R** re
 
 ## 3D models
 
-Blender files: [original models](assets/Floodgate.blend), [campaign cast](assets/Campaign.blend), [Starbase](assets/Starbase.blend) and [cinematic sets](assets/Cinema.blend).
+Blender files: [original models](assets/Floodgate.blend), [campaign cast](assets/Campaign.blend), [arsenal](assets/Arsenal.blend), [Starbase](assets/Starbase.blend) and [cinematic sets](assets/Cinema.blend).
 
 ![Blender render of Morby, a guard, a drone, and the Warden](docs/models.png)
