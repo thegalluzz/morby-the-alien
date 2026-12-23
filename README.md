@@ -1,8 +1,8 @@
 # Morby the Alien
 
-A side-scrolling shooter inspired by *Metal Slug*, written in C with [raylib](https://www.raylib.com/).
+A four-mission run-and-gun game inspired by *Metal Slug*, written in C with [raylib](https://www.raylib.com/).
 
-Morby is a bounty hunter on the trail of Overlord Vark. Survive the crash at Floodgate, escape the Starbase, and follow the bounty through the Boneyard to Inferno.
+Overlord Vark has a 1,000,000-credit bounty on his head. Get Morby’s ship flying again at [Floodgate](docs/causeway.png), escape the Starbase and track Vark through the Boneyard to Inferno.
 
 ![Morby facing the Warden, the Jailor, the Scrap King and Overlord Vark](docs/campaign.jpg)
 
@@ -13,19 +13,35 @@ Run these commands from the repository root with GNU Make. The raylib headers an
 - **Browser:** With [Emscripten](https://emscripten.org/docs/getting_started/downloads.html) activated, run `make web`, then `python -m http.server 8080 --directory builds/web`. Open [localhost:8080/game.html](http://localhost:8080/game.html).
 - **Windows:** With MinGW-w64 GCC installed, run `make windows`, then `.\builds\windows\game.exe`.
 
-## Controls
+## How to play
 
-Select **New Game** or press **Enter** to start. Press **T** for optional practice or **V** for settings.
+Press **Enter** on **New Game** to go straight from the opening cutscene into Floodgate. Press **T** for the optional four-step tutorial.
 
-**Auto** keeps gameplay sharp and uses the softer Arcade look for menus and cutscenes. Press **F2** or use **Settings → Display** to cycle through **Auto** (default), **Arcade**, **CRT TV**, and **Sharp**.
+| Action | Keyboard and mouse |
+| --- | --- |
+| Move | **A/D** or **←/→** |
+| Jump | **Space** |
+| Aim up | **W** or **↑** |
+| Crouch or aim down in midair | **S** or **↓** |
+| Fire | Hold **J**, or hold the left mouse button to aim and fire |
+| Throw a grenade | **E** or right-click a target |
+| Pause or resume | **P** or **Esc** |
 
-Move with **A/D**, jump with **Space**, aim up with **W** and crouch or shoot down in midair with **S**. Hold **J** to fire or hold the left mouse button to aim and fire. Throw a grenade with **E** or right-click a target. On mobile, drag **Fire** to aim and tap **Bomb** to throw.
+On touchscreens, drag **Fire** to aim while shooting and tap **Bomb** to throw a grenade.
 
-Walk over drops to equip weapons or replenish armor and grenades. The Pulse Rifle returns when a weapon runs dry. **P** pauses. After a defeat, **Enter** retries the mission and **B** retries the boss when available.
+Shoot crates marked **W** for weapons or **+** for field kits. Walk over drops to equip a weapon or replenish armor and grenades. When ammo runs out, Morby switches back to the Pulse Rifle.
 
-Select the speaker to drag the volume slider or mute the game. **−** and **+** adjust volume in 5% steps.
+At the Floodgate wreck, press **E** to repair the ship and **E** again to launch. **Enter** skips a [cutscene](docs/cinematics.jpg) or continues after a mission. **R** replays the scene from the results screen or the intro from the main menu.
 
-At the wreck, press **E** to repair and launch. **Enter** continues or skips a scene. **R** replays the [cutscene](docs/cinematics.jpg) on a mission clear screen or the opening when you return to the menu.
+After a defeat, **Enter** restarts the mission with the score you had when it began. When **Retry Boss** is available, press **B** to restore the time, score, armor and ammo you had on your first approach.
+
+## Settings
+
+Press **V** at the main menu or while paused. Reloading or closing the game resets progress and settings.
+
+- **Display:** **Auto** (default) keeps gameplay sharp and uses the softer Arcade look for menus and cutscenes. Choose **Arcade**, **CRT TV** or **Sharp** to apply one look to every screen. **F2** cycles through all four modes.
+- **Volume:** Starts at **25%**. Select the speaker to adjust or mute the sound, or use **−** and **+** for 5% steps.
+- **Music and screen shake:** In Settings, press **B** to toggle music or **S** to toggle screen shake.
 
 ## 3D models
 
