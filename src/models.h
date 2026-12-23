@@ -70,6 +70,19 @@ typedef enum
     GRAB,
     CITADEL,
     ROYAL_BRIDGE,
+    // arsenal.bin
+    CHAINGUN,
+    COIL,
+    LANCE,
+    BLUNDERBUSS,
+    WALKER,
+    AUGER,
+    FRAG_GRENADE,
+    PILLBOX,
+    MINE,
+    WINCH,
+    PERCH,
+    FIELD_KIT,
     MESH_COUNT
 } ModelId;
 

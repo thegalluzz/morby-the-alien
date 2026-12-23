@@ -9,7 +9,7 @@ CFLAGS = -O1 -Wall -std=c99 -Wno-missing-braces
 # EMCC Compiler flags
 WEB_FLAGS = -O2 -s USE_GLFW=3 -s ALLOW_MEMORY_GROWTH=1 -DPLATFORM_WEB --shell-file src/shell.html
 WEB_ASSETS = $(addprefix assets/,alien.png title.png letters.png marsh.png lock.png starbase.png \
-             boneyard.png inferno.png skies.png cast.bin campaign.bin starbase.bin cinema.bin)
+             boneyard.png inferno.png skies.png cast.bin campaign.bin starbase.bin cinema.bin arsenal.bin)
 
 # Include and libraries paths
 INCLUDES = -I ./include/
@@ -17,7 +17,7 @@ LIBS = -L lib/win_64 -lraylib -lopengl32 -lgdi32 -lwinmm
 WEB_LIBS = -L ./lib/webassembly/ -lraylib
 
 # Source and output
-SRC = ./src/main.c ./src/floodgate.c ./src/missions.c ./src/scene.c ./src/interface.c ./src/cinema.c \
+SRC = ./src/main.c ./src/floodgate.c ./src/missions.c ./src/arsenal.c ./src/scene.c ./src/interface.c ./src/cinema.c \
       ./src/audio.c ./src/bank.c ./src/score.c
 OUT = builds/windows/game.exe
 WEB_OUT = ./builds/web/game.html

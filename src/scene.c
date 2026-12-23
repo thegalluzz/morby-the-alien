@@ -1,4 +1,5 @@
 #include "models.h"
+#include "combat.h"
 #include <stdint.h>
 #include <string.h>
 
@@ -8,6 +9,7 @@ static RenderTexture2D actors, canvas;
 static Material paint;
 static int origin, scale, rotation, effect, shadow;
 static float cam, bump;
+static const ModelId equipment[] = {ARC, CHAINGUN, COIL, LANCE, BLUNDERBUSS, AUGER, FIELD_KIT};
 static const char *vertex =
     VERT "attribute vec3 vertexPosition,vertexNormal; attribute vec4 vertexColor;"
          "uniform vec3 origin, scale; uniform vec2 rot;"
@@ -80,7 +82,8 @@ void loadScene(void)
     loadCast("assets/cast.bin", SCOUT, GATOR);
     loadCast("assets/campaign.bin", GATOR, PRISON);
     loadCast("assets/starbase.bin", PRISON, COCKPIT);
-    loadCast("assets/cinema.bin", COCKPIT, MESH_COUNT);
+    loadCast("assets/cinema.bin", COCKPIT, CHAINGUN);
+    loadCast("assets/arsenal.bin", CHAINGUN, MESH_COUNT);
     loadUI();
     const char *files[] = {"assets/marsh.png", "assets/starbase.png", "assets/boneyard.png",
                            "assets/inferno.png"};
@@ -114,9 +117,11 @@ void unloadScene(void)
 static void model(ModelId id, float x, float y, float z, float sx, float sy, float angle, float wear,
                   float brightness, bool hit)
 {
-    if (x - cam < -85 || x - cam > 597)
+    int margin = id == AQUEDUCT || id == HANGAR ? 480 : id == CITADEL ? 250 : id == CRANE ? 140 : 85;
+    if (x - cam < -margin || x - cam > WIDTH + margin)
         return;
-    Vector3 pos = {roundf(x - cam), y + bump, z}, ratio = {sx, sy, 1};
+    float depth = id == HANGAR || id == CITADEL ? .33f : 1;
+    Vector3 pos = {roundf(x - cam), y + bump, z}, ratio = {sx, sy, depth};
     Vector4 light = {wear, brightness, hit, id == SANDJAW || id == TALON ? bump : -256};
     Vector2 r = {cosf(angle), sinf(angle)};
     SetShaderValue(paint.shader, origin, &pos, SHADER_UNIFORM_VEC3);
@@ -137,7 +142,10 @@ static void morby(Pilot p, bool repairing)
 {
     Pose a = pose(p);
     float t = game.time;
-    for (int s = -1; s <= 1; s += 2)
+    bool rig = game.gear == RIG && !repairing;
+    if (rig)
+        limb(p, WALKER, 0, 0, 2, .024f * a.stride, 1, p.duck ? .75f : 1);
+    for (int s = -1; !rig && s <= 1; s += 2)
     {
         float step = p.y > 0 ? s * .77f : p.walk ? a.stride * s : s * .64f, foot = step * 14;
         float rise = p.y > 0 ? (s > 0 ? 8 : 4) : p.walk ? fmaxf(0, cosf(t * 16) * s) * 8 : 0;
@@ -160,16 +168,31 @@ static void morby(Pilot p, bool repairing)
         float shoulder = lean + 1 - s * 4, elbow = (shoulder + handX) * .5f - 3 * s,
               low = fminf(a.hip + 7, handY - 2);
         int z = s == 1 ? 16 : 6;
+        if (s == 1 && p.throwing > 0)
+        {
+            float u = p.throwing / .34f;
+            handX = 12 + 11 * sinf(PI * u);
+            handY = a.hip - 2 + 19 * u;
+            elbow = shoulder + 10 * sinf(PI * u);
+            low = a.hip + 19 * u;
+            z = 24;
+        }
+        else if (s == 1 && p.slash > 0)
+        {
+            handX = 11 + 16 * sinf(PI * p.slash / .22f);
+            handY = a.hip - 6 + 94 * p.slash;
+            z = 24;
+        }
         linkJoint(p, ARM, shoulder, a.hip + 11, elbow, low, z, 1);
         linkJoint(p, ARM, elbow, low, handX, handY, z + 1, 1);
     }
     limb(p, PAULDRON, lean - 3, a.hip + 11, 17, -.23f, 1, 1);
     if (!repairing)
-        limb(p, ARC, a.x, a.y, 18, p.aim, 1 + a.kick * .35f, 1);
+        limb(p, equipment[game.gear], a.x, a.y, 18, p.aim, 1 + a.kick * .35f, 1);
 }
 static ModelId uniform(EnemyKind kind)
 {
-    return kind == MARINE ? TROOPER : kind == RIFLEMAN ? SNIPER : kind == IMMORTAL ? ELITE : RAIDER;
+    return kind == MARINE ? TROOPER : kind == RIFLEMAN || kind == LOOKOUT ? SNIPER : kind == IMMORTAL ? ELITE : RAIDER;
 }
 
 static void enemy(Enemy e)
@@ -178,12 +201,24 @@ static void enemy(Enemy e)
     bool hit = e.flash > 0;
     if (x < cam - 85 || x > cam + 597)
         return;
+    if (e.type == LOOKOUT)
+        model(PERCH, x, 0, -13, 1, 1, 0, .61f, .98f, false);
     if (e.hp <= 0)
     {
         if (e.fall > 0)
-            model(beast(e.type) ? (e.type == SNAPPER ? GATOR : SANDJAW) : uniform(e.type), x, 5, 1, e.dir,
-                  .56f, -1.37f * (1 - e.fall * 2), .4f, .74f, false);
+        {
+            float rise = fmaxf(0, e.fall - .49f);
+            model(beast(e.type) ? (e.type == SNAPPER ? GATOR : SANDJAW) : uniform(e.type),
+                  x, e.y + 5 + 32 * sinf(rise * 13.66f), 1, e.dir, .56f + rise,
+                  -1.37f * (1 - e.fall * 2) + 22 * rise, .4f, .74f, false);
+        }
     }
+    else if (e.type == NEST)
+        model(PILLBOX, x, 0, 0, -e.dir, 1 - .5f * fmaxf(0, e.recoil), 0, .66f, 1.18f, hit);
+    else if (e.type == ROLLER)
+        model(MINE, x, e.y, 0, 1, 1, 0, .36f, e.fire < .6f ? 1.55f : 1.18f, hit);
+    else if (e.type == LASER)
+        model(WINCH, x, e.y, 0, 1, 1, 0, .38f, e.fire < .72f ? 1.38f : 1, hit);
     else if (flying(e.type))
         model(e.type == WASP ? HORNET : FLIER, x, e.y + sinf(t * 3) * 3, 0, 1, 1, sinf(t * 4) * .15f, .42f,
               1.13f, hit);
@@ -223,7 +258,7 @@ static void enemy(Enemy e)
     }
     else if (e.type == JAILOR)
     {
-        float lift = e.cycle % 4 == 3 ? 17 * sinf(PI * limit(e.fire, 0, 1)) : 0;
+        float lift = nextAttack(e) == STOMP ? 17 * sinf(PI * limit(e.fire, 0, 1)) : 0;
         for (int s = -1; s <= 1; s += 2)
         {
             model(SHIN, x + 15 * s, 25, -2, s * 2.15f, 1.7f, .17f * s, .48f, 1.08f, hit);
@@ -236,7 +271,7 @@ static void enemy(Enemy e)
     {
         model(TANK, x, 1, 0, 1, 1, 0, .58f, 1.22f, hit);
         model(SNIPER, x + 1, 36, -4, -1.2f, 1.2f, -.05f, .32f, 1.12f, hit);
-        model(CANNON, x - 17 + fmaxf(e.recoil, 0) * 45, 53, 24, 1, 1, e.cycle % 3 == 0 ? -.38f : .16f, .34f,
+        model(CANNON, x - 17 + fmaxf(e.recoil, 0) * 45, 53, 24, 1, 1, nextAttack(e) == ARTILLERY ? -.38f : .16f, .34f,
               1.2f, hit);
     }
     else if (e.type == OVERLORD)
@@ -253,9 +288,9 @@ static void enemy(Enemy e)
     }
     else
     {
-        float pace = e.walk ? sinf(t * 16) : 0, bounce = e.walk ? fabsf(pace) * 2 : sinf(t * 4) * .68f;
+        float pace = e.walk ? sinf(t * 16) : 0, bounce = e.y + (e.walk ? fabsf(pace) * 2 : sinf(t * 4) * .68f);
         for (int s = -1; s <= 1; s += 2)
-            model(SHIN, x + e.dir * s * 4, (15 + fmaxf(0, s * pace * 4)) * .95f, 3 + s * 4, e.dir * .95f,
+            model(SHIN, x + e.dir * s * 4, e.y + (15 + fmaxf(0, s * pace * 4)) * .95f, 3 + s * 4, e.dir * .95f,
                   .95f, s * (.16f + pace * .72f), .22f, s < 0 ? .7f : 1.13f, hit);
         model(uniform(e.type), x, bounce, 3, e.dir * .95f, .95f, 0, .22f, 1.13f, hit);
         model(BOLT, x + e.dir * (e.recoil > 0 ? -4 : -1), (22 + bounce) * .95f, 12,
@@ -274,15 +309,49 @@ static void endModels(void)
     EndMode3D();
 }
 
+// Pass the actual machinery from the cutscenes as the camera travels down
+// the stage. These sit behind the pavement and cannot obscure enemies.
+static void landmarks(void)
+{
+    float t = game.time;
+    if (game.stage == FLOODGATE)
+    {
+        float x = 170 + .45f * 7550 + .55f * cam;
+        model(AQUEDUCT, x, 105, -112, .85f, .85f, 0, .57f, .76f, false);
+        for (int s = -1; s <= 1; s += 2)
+            model(IMPELLER, x + 149 * s, 132, -78, .85f, .85f, s * t * 2.45f, .41f, .88f, false);
+    }
+    if (game.stage == STARBASE)
+        for (int i = 0; i < 2; i++)
+        {
+            float x = 150 + .58f * (2450 + i * 6520) + .42f * cam;
+            model(HANGAR, x, 92, -117, .87f, .87f, 0, .64f, .67f, false);
+        }
+    if (game.stage == BONEYARD)
+        for (int i = 0; i < 4; i++)
+        {
+            float x = 216 + .49f * (1480 + 3980 * i) + .51f * cam, s = i % 2 ? -1 : 1;
+            float lift = .85f + .13f * sinf(1.75f * t);
+            model(CRANE, x, 68, -96, .89f * s, .89f, 0, .63f, .84f, false);
+            model(GRAB, x - 109 * s, 209 - lift * 110, -98, .83f, lift, 0, .44f, .85f, false);
+        }
+    if (game.stage == INFERNO)
+        for (int i = 0; i < 2; i++)
+        {
+            float x = 150 + .36f * (4380 + 10180 * i) + .64f * cam;
+            model(CITADEL, x, 57, -120, .97f, .97f, 0, .52f, .82f, false);
+        }
+}
+
 static void industrial(void)
 {
-    int dx = roundf(cam * .049f);
+    int dx = roundf(128 * cam / (mission()->exitX - 438));
     DrawTexture(scenery[FLOODGATE], -dx, -64, WHITE);
-    float fade = limit((cam - 1600) / 530, 0, 1);
+    float fade = limit((cam - 4800) / 1600, 0, 1);
     if (fade > 0)
         DrawTexture(lock, 75 - dx, -66, Fade(WHITE, fade));
     DrawRectangle(0, 0, WIDTH, HEIGHT, (Color){28, 50, 38, 38});
-    for (int i = 0; i < 7; i++)
+    for (int i = (int)(cam * .48f) / 331; i < (int)(cam * .48f) / 331 + 4; i++)
     {
         int x = roundf(i * 331 - cam * .48f) - 62;
         if (x > 512 || x < -340)
@@ -296,13 +365,14 @@ static void industrial(void)
             }
     }
     for (int i = 0; i < 78; i++)
-        DrawRectangle(fmodf(i * 127 + sinf(game.time + i) * 4 - cam * .4f + 2048, 520),
+        DrawRectangle(fmodf(i * 127 + sinf(game.time + i) * 4 - cam * .4f + 10400, 520),
                       fmodf(i * 67 + game.time * (6 + i % 9), 220), i % 3 ? 1 : 2, 1,
                       (Color){255, 236, 146, 188});
     beginModels();
+    landmarks();
     for (int i = (int)cam / 96; i < cam / 96 + 6; i++)
         model(ROAD0 + i % 3, i * 96 + 48, 0, 0, 1, 1, 0, 1.15f, .88f, false);
-    for (int i = 0; i < 31; i++)
+    for (int i = (int)(cam * .82f) / 93; i < (int)(cam * .82f) / 93 + 8; i++)
     {
         float x = i * 93 + cam * .18f;
         if (i % 4 == 0)
@@ -331,7 +401,7 @@ static void terrain(void)
     if (desert)
         for (int i = 0; i < 5; i++)
         {
-            int x = fmodf(1800 + i * 260 - cam * .35f, 1300) - 270;
+            int x = fmodf(5700 + i * 260 - cam * .35f, 1300) - 270;
             for (int j = 0; j < 260; j++)
             {
                 int y = 42 * sinf(PI * j / 260) - 17;
@@ -344,7 +414,9 @@ static void terrain(void)
     for (int i = 0; i < 76; i++)
     {
         float speed = 16 + i % 25;
-        int x = fmodf(6000 + i * 113 - cam * .48f + (desert ? -speed * 3 : speed * .4f) * t, 550);
+        int x = fmodf(i * 113 - cam * .48f + (desert ? -speed * 3 : speed * .4f) * t, 550);
+        if (x < 0)
+            x += 550;
         int y = fmodf(i * 73 + speed * t, 222);
         DrawRectangle(x, station ? y : 222 - y, desert ? 7 : 2, 1,
                       Fade(station  ? MINT
@@ -353,6 +425,7 @@ static void terrain(void)
                            .68f));
     }
     beginModels();
+    landmarks();
     int road = station ? DECK : desert ? DUNES : BASALT;
     for (int i = (int)cam / 96; i < cam / 96 + 6; i++)
         model(road, i * 96 + 48, 0, 0, 1, 1, 0, .92f, 1, false);
@@ -421,18 +494,239 @@ static void drawCast(void)
                                        : ROYAL,
               mission()->exitX, 24 + 2 * sinf(game.time * 4), -4, 1.25f, 1.25f, 0, .4f, 1.26f, false);
     for (int i = 0; i < CRATES; i++)
-        if (game.crates[i].hp)
-            model(BOX, game.crates[i].x, 0, 2, 1, 1, 0, .72f, 1.13f, false);
+    {
+        Crate c = game.crates[i];
+        if (c.hp)
+            model(BOX, c.x, 0, 2, 1, 1, 0, .72f, 1.13f, false);
+        else if (c.gear && !c.taken)
+        {
+            float height = 16 + sinf(game.time * 6) * 2;
+            if (c.gear == RIG)
+                model(WALKER, c.x, 0, 1, 1, 1, 0, .51f, 1.3f, false);
+            else
+                model(equipment[c.gear], c.x - (c.gear == KIT ? 0 : 11), height, 7,
+                      1, 1, .07f, .25f, 1.45f, false);
+        }
+    }
+    for (int i = 0; i < SHOTS; i++)
+    {
+        Shot s = game.shots[i];
+        if (s.live && s.kind == BOMB)
+            model(FRAG_GRENADE, s.x, s.y - 4, 24, 1, 1, -s.age * 14, .2f, 1.45f, false);
+    }
     for (int i = 0; i < 3; i++)
     {
         Part c = game.parts[i];
         if (c.dropped && !c.taken)
             part(i, c.x, c.y + sinf(game.time * 5) * 3, 9, 1, .16f * sinf(game.time * 3));
     }
-    for (int i = 0; i < FOES; i++)
+    for (int i = 0; i < mission()->count; i++)
         enemy(game.foes[i]);
     if (game.hero.shield <= 0 || (int)(game.time * 14) % 3)
         morby(game.hero, false);
+}
+
+static void bossSignals(Enemy e)
+{
+    int x = e.x - cam, y = FLOOR_Y - center(e) - bump;
+    if (e.open > 0)
+    {
+        int r = 9 + 2 * sinf(27 * game.time);
+        DrawCircle(x, y, r + 4, Fade(ORANGE, .48f));
+        DrawCircle(x, y, r, INK);
+        DrawCircle(x, y, r - 2, ORANGE);
+        DrawCircle(x, y, 4, CREAM);
+        return;
+    }
+    if (e.fire > .85f)
+        return;
+    Attack attack = nextAttack(e);
+    static const char *names[] = {"SLAM", "BURST", "HIGH BEAM", "CHARGE", "MORTARS", "CROSSFIRE", "SKY STRIKE"};
+    int tx = limit(x, 58, 462);
+    label(names[attack], tx, y - 70, 1, AMBER, true);
+    DrawRectangle(tx - 26, y - 57, 52, 4, INK);
+    DrawRectangle(tx - 25, y - 56, 50 * (1 - e.fire / .85f), 2, ORANGE);
+    if (attack == STOMP || attack == SIGHT)
+    {
+        int line = FLOOR_Y - (attack == STOMP ? 10 : 33);
+        for (int j = x - 30; j > 0; j -= 11)
+            DrawRectangle(j, line, 7, 2, Fade(RED, .86f));
+    }
+    if (attack == RUSH)
+        for (int j = 0; j < 5; j++)
+            label("<", x - 61 - 26 * j - (int)(game.time * 88) % 26, 206, 1, AMBER, true);
+}
+
+static void warning(Enemy e)
+{
+    int x = e.x - cam;
+    if (e.type >= WARDEN)
+    {
+        bossSignals(e);
+        return;
+    }
+    if (e.type == MARINE && e.y > 0)
+    {
+        int end = FLOOR_Y - e.y - 36 - bump;
+        if (end > 0)
+        {
+            DrawRectangle(x + 6, 0, 3, end, INK);
+            DrawRectangle(x + 7, 0, 1, end, GRAY);
+            DrawRectangle(x + 5, end - 5, 5, 5, AMBER);
+        }
+        return;
+    }
+    if (e.type == LASER && e.fire < .72f)
+    {
+        int y = FLOOR_Y - e.y + 8;
+        if (e.fire > 0)
+            for (int j = y; j < 221; j += 8)
+                DrawRectangle(x - 1, j, 2, 4, RED);
+        else
+        {
+            DrawRectangle(x - 8, y, 16, 226 - y, Fade(RED, .41f));
+            DrawRectangle(x - 4, y, 8, 226 - y, ORANGE);
+            DrawRectangle(x - 2, y, 4, 226 - y, CREAM);
+            DrawCircle(x, 224, 8 + 4 * sinf(80 * game.time), Fade(AMBER, .78f));
+        }
+        DrawRectangle(x - 13, 223, 26, 3, RED);
+    }
+    if ((e.type == RIFLEMAN || e.type == NEST) && e.fire < .76f)
+        DrawRectangle(e.dir < 0 ? 0 : x, FLOOR_Y - (e.type == NEST ? 33 : 31), e.dir < 0 ? x : WIDTH - x,
+                      e.fire < .18f ? 2 : 1, Fade(RED, .78f));
+    if (e.type == ROLLER && e.fire < .85f)
+        for (int j = 1; j <= 4; j++)
+            label(e.dir < 0 ? "<" : ">", x + e.dir * (j * 18 + (int)(game.time * 66) % 18), 211, 1, AMBER, true);
+    if (e.fire > 0 && e.fire < .42f && e.type != RELAY)
+        label("!", x, 166 - e.y, 1, AMBER, true);
+}
+
+static void ordnance(Shot s)
+{
+    int x = s.x - cam, y = FLOOR_Y - s.y - bump;
+    if (s.kind == SHELL)
+    {
+        int mark = x + s.vx * (1 - s.age);
+        DrawRectangle(mark - 34, 222, 68, 3, Fade(RED, .7f));
+        label("!", mark, 210, 1, CREAM, true);
+    }
+    if (s.kind == COLUMN)
+    {
+        if (s.age < 1)
+        {
+            for (int i = -1; i <= 1; i += 2)
+                DrawRectangle(x + i * 25, 0, 1, 225, RED);
+            DrawRectangle(x - 25, 222, 51, 4, ORANGE);
+            label("MOVE", x, 145, 1, AMBER, true);
+        }
+        else
+        {
+            DrawRectangle(x - 26, 0, 52, 225, Fade(RED, .66f));
+            DrawRectangle(x - 16, 0, 32, 225, ORANGE);
+            DrawRectangle(x - 9, 0, 18, 225, CREAM);
+        }
+    }
+    else if (s.kind == BOMB)
+    {
+        // Trace the previous positions of the spinning fuse analytically.
+        for (int i = 1; i < 10 && i * .021f < s.age; i++)
+        {
+            float t = i * .021f;
+            int sx = x - t * s.vx, sy = y + t * (s.vy + 230 * t);
+            DrawCircle(sx, sy, 2 + i * .35f, Fade(INK, .59f - i * .06f));
+            if (i % 2 == 0)
+                DrawRectangle(sx, sy, 2, 2, AMBER);
+        }
+        int fx = x + 7 * sinf(14 * s.age), fy = y - 7 * cosf(14 * s.age);
+        DrawCircle(fx, fy, 4, Fade(ORANGE, .62f));
+        DrawCircle(fx, fy, 2, CREAM);
+    }
+    else if (s.kind == SHOCK)
+    {
+        for (int j = 0; j < 6; j++)
+        {
+            int u = x - (s.vx < 0 ? -1 : 1) * 5 * j;
+            int h = 21 - j * 3 + 2 * sinf(s.age * 84 + j);
+            DrawRectangle(u - 3, 225 - h, 6, h, RED);
+            DrawRectangle(u - 2, 227 - h, 4, h - 2, j < 2 ? CREAM : ORANGE);
+        }
+    }
+    else if (s.kind == BEAM)
+    {
+        int left = s.vx < 0 ? x : x - 22;
+        DrawRectangle(left - 2, y - 3, 26, 7, MAROON);
+        DrawRectangle(left, y - 2, 22, 5, RED);
+        DrawRectangle(left, y - 1, 22, 2, CREAM);
+    }
+    else if (hostile(s.kind))
+    {
+        DrawCircle(x, y, 7, Fade(ORANGE, .5f));
+        DrawCircle(x, y, 5, MAROON);
+        DrawCircle(x, y, 4, ORANGE);
+        DrawCircle(x, y, 2, CREAM);
+    }
+    else
+    {
+        Color glow = s.kind == ARC_ROUND ? SKYBLUE : s.kind == SLUG ? PINK :
+                     s.kind == PULSE ? MINT : s.kind == PELLET ? ORANGE : AMBER;
+        float tail = fminf(s.age, s.kind == PELLET ? .014f : s.kind == SLUG ? .085f : .036f);
+        Vector2 start = {x - s.vx * tail, y + s.vy * tail}, end = {x, y};
+        DrawLineEx(start, end, s.kind == SLUG ? 6 : 3, glow);
+        DrawLineEx(start, end, s.kind == SLUG ? 2 : 1, WHITE);
+        if (s.kind == ARC_ROUND)
+            DrawCircleLines(x, y, 6, MINT);
+    }
+}
+
+static void weaponEffects(void)
+{
+    Pilot p = game.hero;
+    if (game.hint == GRENADE_HINT && game.bombs && p.dir > 0 && !p.y)
+    {
+        float height = p.duck ? 25 : 36;
+        float time = (155 + sqrtf(155 * 155 + 920 * height)) / 460;
+        float reach = grenadeRange();
+        for (int i = 1; i < 15; i++)
+        {
+            float f = i / 15.f, t = f * time;
+            int x = p.x - cam + 12 + f * (reach - 12);
+            int y = FLOOR_Y - height - 155 * t + 230 * t * t;
+            DrawCircle(x, y, 2, INK);
+            DrawCircle(x, y, 1, i == (int)(game.time * 19) % 15 ? WHITE : AMBER);
+        }
+    }
+    for (int i = 0; i < 3; i++)
+    {
+        Arc a = game.arcs[i];
+        if (a.life <= 0)
+            continue;
+        Vector2 last = {a.a.x - cam, FLOOR_Y - a.a.y};
+        for (int j = 1; j <= 12; j++)
+        {
+            Vector2 to = {a.a.x - cam + (a.b.x - a.a.x) * j / 12,
+                          FLOOR_Y - a.a.y - (a.b.y - a.a.y) * j / 12};
+            if (j != 12)
+                to.y += 7 * sinf(j * 38.7f + (int)(game.time * 28));
+            DrawLineEx(last, to, 4, BLUE);
+            DrawLineEx(last, to, 2, MINT);
+            last = to;
+        }
+    }
+    if (game.blastTime > 0)
+    {
+        float u = 1 - game.blastTime / .31f, r = 106 * sqrtf(u);
+        Vector2 pos = {game.blastX - cam, FLOOR_Y - game.blastY};
+        DrawRing(pos, r * (.77f + u * .22f), r, 0, 360, 28, Fade(AMBER, (1 - u) * .78f));
+        if (u < .32f)
+            DrawCircleV(pos, r, Fade(CREAM, 1 - u * 3));
+    }
+    if (p.slash > 0)
+    {
+        Vector2 pos = {p.x - cam, FLOOR_Y - p.y - (p.duck ? 12 : 23)};
+        float a = (p.dir < 0 ? 180 : 0) - 48;
+        DrawRing(pos, 27, 38, a, a + 96, 12, Fade(MINT, p.slash * 4));
+        DrawRing(pos, 36, 39, a, a + 96, 12, WHITE);
+    }
 }
 static void effects(void)
 {
@@ -466,20 +760,33 @@ static void effects(void)
         if (game.stage == STARBASE && game.relays < 2 && boss()->x - cam < 565)
             DrawCircleLines(boss()->x - cam, 181, 64, MINT);
         for (int i = 0; i < CRATES; i++)
-            if (game.crates[i].hp && game.crates[i].supply)
-                label("+", game.crates[i].x - cam, 205, 2, MINT, true);
+        {
+            Crate c = game.crates[i];
+            if (!c.gear || c.taken || c.x < cam - 28 || c.x > cam + 540)
+                continue;
+            if (c.hp)
+                label(c.gear == KIT ? "+" : "W", c.x - cam, 205, 2, c.gear == KIT ? MINT : AMBER, true);
+            else
+            {
+                int y = c.gear == RIG ? 151 : 179;
+                if (c.gear != KIT || fabsf(game.hero.x - c.x) > 46)
+                    label(gearNames[c.gear], limit(c.x - cam, 51, 461), y, 1, c.gear == KIT ? MINT : AMBER, true);
+                DrawEllipse(c.x - cam, 225, 22, 3, Fade(MINT, .33f + .18f * sinf(8 * t)));
+            }
+        }
         for (int i = 0; i < 3; i++)
         {
             Part c = game.parts[i];
             if (c.dropped && !c.taken)
                 label(partNames[i], c.x - cam, 196 - c.y, 1, MINT, true);
         }
-        for (int i = 0; i < FOES; i++)
+        for (int i = 0; i < mission()->count; i++)
         {
             Enemy e = game.foes[i];
-            if (e.hp <= 0 || e.type >= WARDEN || e.x < cam - 15 || e.x > cam + 527)
+            if (e.hp <= 0 || e.x < cam - 15 || e.x > cam + 527)
                 continue;
-            if (e.part || e.type == RELAY)
+            warning(e);
+            if ((e.part && e.type != WARDEN) || e.type == RELAY)
                 label(e.part ? "PART" : "RELAY", e.x - cam, 151 - e.y, 1, MINT, true);
             if (buried(e))
             {
@@ -490,49 +797,21 @@ static void effects(void)
                                4 - u * 3, Fade(j % 2 ? BROWN : AMBER, 1 - u));
                 }
             }
-            if (e.type == RIFLEMAN && e.fire < .76f)
-                DrawRectangle(e.dir < 0 ? 0 : e.x - cam, 203, e.dir < 0 ? e.x - cam : WIDTH - e.x + cam,
-                              e.fire < .18f ? 2 : 1, Fade(RED, .78f));
-            if (e.fire > 0 && e.fire < .38f && e.type != RELAY)
-                label("!", e.x - cam, 166 - e.y, 1, AMBER, true);
         }
+        weaponEffects();
         for (int i = 0; i < SHOTS; i++)
-        {
-            Shot s = game.shots[i];
-            if (!s.live)
-                continue;
-            int x = s.x - cam, y = 226 - s.y - bump;
-            if (hostile(s.kind))
-            {
-                if (s.kind == SHELL)
-                {
-                    int mark = x + s.vx * (1 - s.age);
-                    DrawRectangle(mark - 34, 222, 68, 3, Fade(RED, .7f));
-                    label("!", mark, 210, 1, CREAM, true);
-                }
-                DrawCircle(x, y, 7, Fade(ORANGE, .5f));
-                DrawCircle(x, y, 5, MAROON);
-                DrawCircle(x, y, 4, ORANGE);
-                DrawCircle(x, y, 2, CREAM);
-            }
-            else if (s.kind == BOMB)
-            {
-                DrawCircle(x, y, 5, INK);
-                DrawCircle(x, y, 4, BROWN);
-                DrawRectangle(x - 1, y - 4, 2, 2, AMBER);
-            }
-            else
-                for (int j = 12; j >= 0; j--)
-                    if (j * .003f <= s.age)
-                        DrawRectangle(x - s.vx * j * .003f, y + s.vy * j * .003f, 3, 2, j < 6 ? WHITE : MINT);
-        }
+            if (game.shots[i].live)
+                ordnance(game.shots[i]);
         if (game.hero.recoil > .024f)
         {
             Pose a = pose(game.hero);
             Vector2 start = {a.tipX - cam, 226 - a.tipY - bump},
                     end = {start.x + 16 * game.hero.dir * a.dx * a.kick, start.y - 16 * a.dy * a.kick};
-            DrawCircleV(start, 11 * a.kick, Fade(MINT, .5f));
-            DrawLineEx(start, end, 7 * a.kick, MINT);
+            Color flash = game.gear == STANDARD ? MINT : game.gear == ARC_GUN ? SKYBLUE :
+                          game.gear == RAIL ? PINK : AMBER;
+            float radius = game.gear == SCATTER || game.gear == RIG ? 16 : 11;
+            DrawCircleV(start, radius * a.kick, Fade(flash, .5f));
+            DrawLineEx(start, end, radius * .65f * a.kick, flash);
             DrawLineEx(start, end, 4 * a.kick, WHITE);
         }
     }

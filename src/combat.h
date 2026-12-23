@@ -1,0 +1,18 @@
+#ifndef MORBY_COMBAT_H
+#define MORBY_COMBAT_H
+#include "floodgate.h"
+
+// Shared by the simulation, weapons and scripted encounters.
+void tell(const char *text);
+void spray(float x, float y, int count, ParticleKind kind);
+void blast(float x, float y, bool big);
+bool shoot(float x, float y, float vx, float vy, ShotKind kind);
+float center(Enemy e);
+void strike(Enemy *enemy, int amount);
+void hurt(void);
+void armPilot(Input input, float dt);
+void collectGear(void);
+void projectiles(float dt);
+void fieldHints(void);
+
+#endif

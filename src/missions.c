@@ -1,79 +1,237 @@
-#include "floodgate.h"
+#include "combat.h"
 
-// Each wave ends with its boss. Only Floodgate uses ship part IDs.
-static const Spawn forest[] = {{345, GUARD},  {438, DRONE},     {574, GUARD, 1},  {730, SNAPPER},
-                               {808, DRONE},  {960, MORTAR},    {1120, GUARD},    {1220, SNAPPER},
-                               {1335, GUARD}, {1430, DRONE, 2}, {1600, MORTAR},   {1740, GUARD},
-                               {1860, DRONE}, {1990, SNAPPER},  {2130, GUARD},    {2250, MORTAR},
-                               {2370, DRONE}, {2490, SNAPPER},  {2740, WARDEN, 3}};
-static const Spawn station[] = {{320, MARINE},  {478, CRAWLER},  {600, DRONE},    {745, MARINE},
-                                {884, RELAY},   {1010, CRAWLER}, {1100, MARINE},  {1280, DRONE},
-                                {1410, MARINE}, {1540, CRAWLER}, {1660, CRAWLER}, {1820, DRONE},
-                                {1920, MARINE}, {2090, RELAY},   {2210, CRAWLER}, {2380, MARINE},
-                                {2450, DRONE},  {2580, MARINE},  {2750, CRAWLER}, {3000, JAILOR}};
+// Each line is a short encounter. Leave a few strides on either side of the
+// first example of a threat, then combine it with other enemies further on.
+#define FORT(x) {x, NEST}, {x + 45, CREW}, {x + 83, CREW}
+#define PATROL(x) {x, GUARD}, {x + 61, GUARD}, {x + 128, GUARD}
+#define DETAIL(x) {x, MARINE}, {x + 56, MARINE}, {x + 109, MARINE}
+#define RAPPEL(x) {x, MARINE, 0, 226}, {x + 54, MARINE, 0, 250}, {x + 108, MARINE, 0, 274}
+
+static const Spawn forest[] = {
+    {345, GUARD}, {570, GUARD}, {677, GUARD}, {860, GUARD},
+    FORT(1330),
+    {1750, GUARD}, {1838, GUARD, 1}, {1960, GUARD},
+    PATROL(2310), {2590, GUARD},
+    FORT(2920), {3120, GUARD}, {3220, GUARD},
+
+    // Let the player see a wave on its own before adding the marsh wildlife.
+    {3760, ROLLER},
+    {4100, SNAPPER}, {4250, GUARD}, {4335, GUARD},
+    {4680, ROLLER}, {4890, GUARD}, {5140, SNAPPER},
+    {5530, DRONE}, {5830, DRONE},
+    {6150, GUARD}, {6320, SNAPPER}, {6510, DRONE},
+    {6760, GUARD}, {6880, GUARD},
+
+    // The Vulcan arrives at the aqueduct, just ahead of the reinforcements.
+    PATROL(7430), RAPPEL(7680), PATROL(7980), {8320, MORTAR},
+    FORT(8730), {9170, DRONE, 2},
+    {9480, SNAPPER}, {9580, SNAPPER}, {9780, GUARD},
+    {10180, RIFLEMAN}, {10420, GUARD}, {10510, MORTAR},
+    {10930, ROLLER}, {11130, DRONE},
+    RAPPEL(11470), {11790, RIFLEMAN}, {11910, SNAPPER},
+    FORT(12280), {12510, MORTAR},
+    PATROL(12750), {13030, SNAPPER}, {13140, MORTAR},
+    {13750, WARDEN, 3}
+};
+
+static const Spawn station[] = {
+    {353, MARINE}, {491, CRAWLER}, {702, MARINE},
+    {1150, LASER}, {1460, CRAWLER},
+    DETAIL(1780), {1980, DRONE},
+    FORT(2340), {2480, RELAY},
+    {2790, LASER}, {3060, MARINE}, {3160, CRAWLER},
+    RAPPEL(3510), {3820, RIFLEMAN}, {4020, CRAWLER},
+    {4380, LASER}, {4530, DRONE}, {4680, LASER},
+    {5020, ROLLER}, {5210, MARINE}, {5360, MARINE},
+
+    // Tight groups give the Arc Emitter a path through an entire squad.
+    DETAIL(5990), {6125, DRONE}, DETAIL(6310),
+    {6610, CRAWLER}, {6700, CRAWLER}, {6790, DRONE},
+    {7210, ROLLER}, {7480, LASER}, {7620, MARINE},
+    {7930, RIFLEMAN}, {8170, DRONE}, {8280, MARINE},
+    FORT(8710), {8910, LASER}, {9020, RELAY},
+    {9370, MARINE}, {9500, CRAWLER}, {9600, CRAWLER},
+    {9910, LASER}, {10090, LASER}, {10270, MARINE},
+    RAPPEL(10650), {10850, DRONE}, DETAIL(11060),
+    {11420, ROLLER}, {11630, MARINE}, {11790, CRAWLER},
+    FORT(12170), {12440, DRONE}, {12550, CRAWLER},
+    {12920, LASER}, RAPPEL(13080), {13370, RIFLEMAN},
+    {13770, CRAWLER}, {13920, MARINE}, {14070, LASER},
+    {14700, JAILOR}
+};
+
 static const Spawn market[] = {
-    {330, BURROWER},  {490, RIFLEMAN},  {630, GUARD},     {750, BURROWER},  {880, MORTAR},  {1030, RIFLEMAN},
-    {1170, DRONE},    {1330, BURROWER}, {1460, GUARD},    {1610, RIFLEMAN}, {1750, MORTAR}, {1890, BURROWER},
-    {2030, BURROWER}, {2140, RIFLEMAN}, {2270, GUARD},    {2410, DRONE},    {2570, MORTAR}, {2720, BURROWER},
-    {2860, RIFLEMAN}, {3070, GUARD},    {3200, BURROWER}, {3430, KING}};
+    {474, BURROWER}, {650, GUARD}, {810, BURROWER},
+    {1140, LOOKOUT}, {1440, BURROWER}, {1590, MORTAR},
+    {1920, RIFLEMAN}, {2160, GUARD}, {2300, BURROWER},
+    {2640, LOOKOUT}, PATROL(2880), {3120, MORTAR},
+    {3490, BURROWER}, {3640, RIFLEMAN}, {3800, LOOKOUT},
+
+    // Line up the bunkers and their gun crews for a single piercing shot.
+    FORT(4460), {4620, MORTAR}, PATROL(4860),
+    FORT(5230), {5600, LOOKOUT}, {5730, SNAPPER},
+    {6100, ROLLER}, {6340, BURROWER}, {6470, BURROWER},
+    {6830, MORTAR}, {6940, RIFLEMAN}, {7160, DRONE},
+    {7590, LOOKOUT}, {7710, MORTAR}, {7910, BURROWER},
+    RAPPEL(8330), {8520, RIFLEMAN}, {8720, LOOKOUT},
+    {9100, BURROWER}, {9210, BURROWER}, {9370, MORTAR},
+
+    // Steal the rig under the crane and punch through the scrapyard convoy.
+    PATROL(9830), FORT(10090), {10260, MORTAR}, DETAIL(10470),
+    {10760, ROLLER}, {10880, GUARD}, {11020, MORTAR}, PATROL(11240),
+    {11610, BURROWER}, {11780, LOOKOUT}, {11980, RIFLEMAN},
+    {12320, ROLLER}, {12510, LOOKOUT}, {12690, SNAPPER},
+    RAPPEL(13060), {13360, MORTAR}, {13470, GUARD},
+    FORT(13950), {14080, MORTAR}, {14380, BURROWER},
+    {14680, LOOKOUT}, {14830, MORTAR}, {14960, SNAPPER},
+    {15600, KING}
+};
+
 static const Spawn fortress[] = {
-    {350, IMMORTAL},  {510, WASP},      {640, CRAWLER},  {815, IMMORTAL},  {955, WASP},     {1110, MARINE},
-    {1260, CRAWLER},  {1400, IMMORTAL}, {1560, WASP},    {1690, RIFLEMAN}, {1860, CRAWLER}, {1990, WASP},
-    {2160, IMMORTAL}, {2270, IMMORTAL}, {2410, WASP},    {2570, CRAWLER},  {2690, MARINE},  {2860, RIFLEMAN},
-    {3000, IMMORTAL}, {3150, WASP},     {3320, CRAWLER}, {3430, IMMORTAL}, {3570, WASP},    {3840, OVERLORD}};
+    {360, IMMORTAL}, {565, WASP}, {759, MARINE},
+    {1310, IMMORTAL}, {1460, WASP}, {1650, CRAWLER},
+    {2150, LASER}, {2330, MARINE}, {2460, ROLLER},
+    {2880, WASP}, {3030, IMMORTAL}, {3230, LOOKOUT},
+    RAPPEL(3650), {3810, RIFLEMAN}, {4100, CRAWLER},
+
+    // A close-range rush at the first scatter cannon, then mixed squads.
+    {4570, BURROWER}, {4675, BURROWER}, {4760, CRAWLER},
+    DETAIL(5000), {5290, IMMORTAL}, {5410, WASP},
+    FORT(5830), {6010, LOOKOUT},
+    {6460, LASER}, {6660, IMMORTAL}, {6810, MARINE},
+    DETAIL(7240), {7370, WASP}, {7670, ROLLER},
+    {8020, DRONE}, {8170, RIFLEMAN}, {8410, CRAWLER},
+    FORT(8880), {9050, MORTAR}, {9230, WASP},
+    {9620, LOOKOUT}, {9780, BURROWER}, {9930, LASER},
+    DETAIL(10310), {10510, ROLLER}, {10670, WASP},
+    {11110, RIFLEMAN}, {11270, IMMORTAL}, {11550, MORTAR},
+    {11880, SNAPPER}, {11980, BURROWER}, {12130, WASP},
+    FORT(12500), {12690, LASER}, {12900, IMMORTAL},
+    RAPPEL(13250), {13430, DRONE}, {13540, CRAWLER},
+    {13910, LASER}, {14020, RIFLEMAN}, {14170, ROLLER},
+    FORT(14610), {14770, MORTAR}, {14990, WASP},
+    {15320, MARINE}, {15470, WASP}, {15640, IMMORTAL},
+    {16220, OVERLORD}
+};
 
 #define WAVE(a) (int)(sizeof(a) / sizeof((a)[0])), a
 const Mission missions[STAGES] = {
-    [FLOODGATE] = {"FLOODGATE",
-                   "WARDEN",
-                   "RECOVER ALL THREE PARTS",
-                   "REPAIR YOUR SHIP BEFORE THE GATE CLOSES",
-                   "SHIP",
-                   90,
-                   2908,
-                   54,
-                   {258, 501, 685, 864, 1012, 1280, 1490, 1680, 1910, 2050, 2320, 2580},
-                   WAVE(forest)},
-    [STARBASE] = {"STARBASE",
-                  "THE JAILOR",
-                  "DESTROY BOTH COOLANT RELAYS",
-                  "BEAT THE JAILOR AND RUN FOR THE ESCAPE POD",
-                  "POD",
-                  95,
-                  3550,
-                  62,
-                  {242, 530, 790, 970, 1210, 1480, 1710, 2010, 2280, 2510, 2800, 3190, 3380},
-                  WAVE(station)},
-    [BONEYARD] = {"THE BONEYARD",
-                  "SCRAP KING",
-                  "HUNT DOWN THE SCRAP KING",
-                  "TAKE HIS FLIGHT LOG AND STEAL A FREIGHTER",
-                  "SHIP",
-                  100,
-                  3630,
-                  70,
-                  {260, 565, 810, 1100, 1280, 1560, 1810, 1970, 2200, 2470, 2650, 2940, 3140},
-                  WAVE(market)},
-    [INFERNO] = {"INFERNO",
-                 "OVERLORD VARK",
-                 "COLLECT THE BOUNTY ON VARK",
-                 "JUMP THE FIRE VENTS AND STEAL HIS STARSHIP",
-                 "SHIP",
-                 115,
-                 4050,
-                 90,
-                 {260, 580, 900, 1180, 1470, 1760, 2070, 2340, 2490, 2780, 3080, 3370, 3500},
-                 WAVE(fortress)}};
+    [FLOODGATE] = {"FLOODGATE", "WARDEN", "RECOVER ALL THREE PARTS",
+                   "REPAIR YOUR SHIP BEFORE THE GATE CLOSES", "SHIP", 255, 13920, 160,
+                   {{258}, {735}, {1570, KIT}, {2660}, {3420, KIT}, {3920, KIT}, {4460},
+                    {5360, KIT}, {6030}, {7200, VULCAN}, {8510, KIT}, {9350}, {9980, KIT},
+                    {10640}, {10900, VULCAN}, {12020, VULCAN}, {12590, KIT}, {13380, KIT}}, WAVE(forest)},
+    [STARBASE] = {"STARBASE", "THE JAILOR", "DESTROY BOTH COOLANT RELAYS",
+                  "ESCAPE TO THE POD BEFORE MELTDOWN", "POD", 270, 15450, 165,
+                  {{240}, {870, KIT}, {1560, VULCAN}, {2150, KIT}, {2630}, {3310, KIT}, {4190, KIT},
+                   {4860, KIT}, {5680, ARC_GUN}, {6390, KIT}, {6950, KIT}, {7780}, {8470, KIT}, {9210, ARC_GUN},
+                   {9750, KIT}, {10350, VULCAN}, {11250}, {11960, KIT}, {12700, ARC_GUN}, {13610, KIT},
+                   {14320, KIT}}, WAVE(station)},
+    [BONEYARD] = {"THE BONEYARD", "SCRAP KING", "TAKE THE SCRAP KING'S FLIGHT LOG",
+                  "STEAL A FREIGHTER AND FOLLOW THE COORDINATES", "SHIP", 285, 15790, 182,
+                  {{251}, {892, KIT}, {1650}, {2420, KIT}, {3250, VULCAN}, {4130, RAIL}, {5080},
+                   {5420, KIT}, {5900}, {6620, KIT}, {7280, ARC_GUN}, {8060, KIT}, {8860},
+                   {9560, KIT}, {9640, RIG}, {11510, KIT}, {12100, KIT}, {12880, ARC_GUN},
+                   {13570, KIT}, {13700, RAIL}, {14550}, {15210, KIT}}, WAVE(market)},
+    [INFERNO] = {"INFERNO", "OVERLORD VARK", "BRING DOWN OVERLORD VARK",
+                  "JUMP THE FIRE VENTS AND STEAL HIS STARSHIP", "SHIP", 300, 16420, 204,
+                  {{240, VULCAN}, {820, KIT}, {1820, KIT}, {2670, ARC_GUN}, {3430, KIT}, {4330, SCATTER},
+                   {5590, KIT}, {6180, ARC_GUN}, {6920, KIT}, {7870}, {8570, RAIL}, {9400, KIT},
+                   {10070, VULCAN}, {10920, KIT}, {11690, SCATTER}, {12250, KIT}, {13060, ARC_GUN},
+                   {13760, KIT}, {14350, RAIL}, {15120, KIT}, {15840, KIT}}, WAVE(fortress)}
+};
+
+Attack nextAttack(Enemy e)
+{
+    // The preview and the actual strike read the same sequence. Leave a
+    // recovery after each heavy attack so the player can punish it.
+    static const Attack attacks[][6] = {
+        {STOMP, SIGHT, RUSH, STOMP, BARRAGE, SIGHT},
+        {SIGHT, ORBITAL, STOMP, SIGHT, RUSH, CROSS_FIRE},
+        {ARTILLERY, SIGHT, STOMP, ARTILLERY, BARRAGE, RUSH},
+        {RUSH, BARRAGE, STOMP, RUSH, SIGHT, BARRAGE},
+        {ARTILLERY, CROSS_FIRE, SIGHT, ARTILLERY, STOMP, CROSS_FIRE},
+        {STOMP, ORBITAL, ARTILLERY, CROSS_FIRE, RUSH, SIGHT}
+    };
+    return attacks[e.type - WARDEN + e.phase][e.cycle % 6];
+}
+
+// Hints belong to live encounters, not a script that runs on a timer.
+// Moving past the threat, killing it or using the move retires the prompt.
+static Hint opportunity(void)
+{
+    Pilot p = game.hero;
+    if (game.stage == FLOODGATE)
+    {
+        if (p.x < 140 && game.time > 2)
+            return RUN_HINT;
+        if (p.x > 140 && p.x < game.crates[0].x && game.crates[0].hp && p.fire <= 0)
+            return FIRE_HINT;
+        // A jump clears a wave for about 0.8 seconds. Follow the projectile
+        // even if the player shoots the mine that released it.
+        if (p.y == 0 && (game.hint == JUMP_HINT || !(game.shown & (1u << JUMP_HINT))))
+            for (int i = 0; i < SHOTS; i++)
+            {
+                Shot s = game.shots[i];
+                if (s.live && s.kind == SHOCK && s.vx < 0 && s.x > p.x && s.x - p.x < (p.walk ? 250 : 155))
+                    return JUMP_HINT;
+            }
+        if (boss()->hp > 0 && boss()->open > 0)
+            return CORE_HINT;
+    }
+    if (game.stage == INFERNO && !p.y)
+        for (int i = 0; i < VENTS; i++)
+            if (ventX(i) - p.x < 90 && ventX(i) > p.x && ventTime(i) >= 2)
+                return VENT_HINT;
+    for (int i = 0; i < mission()->count; i++)
+    {
+        Enemy e = game.foes[i];
+        float d = e.x - p.x;
+        if (e.hp <= 0 || d < 0 || d > 300)
+            continue;
+        if (game.stage == FLOODGATE)
+        {
+            if (e.type == NEST && p.throwing <= 0 && !p.duck)
+                return GRENADE_HINT;
+            if (e.type == ROLLER && !p.y && !p.duck && p.walk && e.fire < .21f && d < 254)
+                return JUMP_HINT;
+            if (e.type == DRONE && p.aim < .18f)
+                return AIM_HINT;
+            if (e.type == RIFLEMAN && !p.duck)
+                return DUCK_HINT;
+        }
+        if (game.stage == STARBASE && e.type == LASER && p.aim < .18f)
+            return LASER_HINT;
+        if (game.stage == BONEYARD && e.type == LOOKOUT && p.aim < .18f)
+            return SCOPE_HINT;
+    }
+    return NO_HINT;
+}
+
+void fieldHints(void)
+{
+    Hint next = opportunity();
+    if (game.hint != next || game.hintTime <= 0)
+        game.hint = NO_HINT;
+    if (next && !(game.shown & (1u << next)) && game.notice <= 0 &&
+        (game.pickupTime <= 0 || game.pickup == KIT))
+    {
+        game.shown |= 1u << next;
+        game.hint = next;
+        game.hintTime = next == GRENADE_HINT ? 5 : 3.4f;
+        cue(BLIP);
+    }
+}
 
 int ventX(int index)
 {
-    static const int vents[VENTS] = {740, 1340, 1920, 2620, 3240, 3670};
+    static const int vents[VENTS] = {1060, 1960, 2800, 3910, 4870, 5690, 6300, 7060, 8700, 10210, 11400,
+                                     12800, 13860, 14890, 16035};
     return vents[index];
 }
 
 float ventTime(int index)
 {
-    // The last vent opens only during Vark's last stand.
     if (index == VENTS - 1 && (boss()->hp <= 0 || boss()->phase < 2))
         return 0;
     return fmodf(game.time + 1.37f * index, 3.6f);

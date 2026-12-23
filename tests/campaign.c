@@ -1,4 +1,5 @@
 #include "audio.h"
+#include "combat.h"
 #include <assert.h>
 #include <stdio.h>
 
@@ -59,52 +60,227 @@ static void waitUntil(Mode mode, int seconds)
     assert(game.mode == mode);
 }
 
+static void checkEncounter(void)
+{
+    startStage(FLOODGATE, 0);
+    Input advance = {.dir = 1, .fire = true};
+    int wall = 0;
+    while (wall < mission()->count && game.foes[wall].type != NEST)
+        wall++;
+    assert(wall + 2 < mission()->count);
+    Enemy *nest = &game.foes[wall];
+    for (int i = 0; i < 1200 && game.hint != GRENADE_HINT; i++)
+        tick(advance, step);
+    assert(game.hint == GRENADE_HINT && game.hero.x > 900);
+    assert(game.hero.hp == ARMOR && game.bombs == 3);
+    int hp = nest->hp;
+    for (int i = 0; i < 160; i++)
+        tick(advance, step);
+    assert(nest->hp == hp); // Walking fire ricochets off the mantlet.
+    tick((Input){.dir = 1, .bomb = true, .fire = true}, step);
+    assert(game.hint == NO_HINT && game.bombs == 2 && game.hero.throwing > 0);
+    for (int i = 0; i < 110; i++)
+        tick(advance, step);
+    assert(nest->hp <= 0 && nest[1].hp <= 0 && nest[2].hp <= 0);
+    assert(game.bombs == 2 && game.hero.hp == ARMOR);
+
+    // The next bunker is a chance to repeat the throw without a reminder.
+    while (game.mode == PLAY && game.hint != JUMP_HINT)
+    {
+        Input input = advance;
+        for (int i = wall + 3; i < mission()->count; i++)
+        {
+            Enemy e = game.foes[i];
+            if (e.type == NEST && e.hp > 0 && e.x - game.hero.x < 260 && e.x - game.hero.x > 230)
+                input.bomb = game.hero.throwing <= 0;
+        }
+        tick(input, step);
+        assert(game.hint != GRENADE_HINT);
+    }
+    assert(game.hint == JUMP_HINT && collected() == 1 && game.hero.hp == ARMOR);
+    tick((Input){.dir = 1, .jump = true, .fire = true}, step);
+    assert(game.hero.y > 0 && game.hint == NO_HINT);
+    for (int i = 0; i < 180; i++)
+        tick(advance, step);
+    assert(!game.hero.y && game.hero.hp == ARMOR);
+
+    // A broken kit stays in the world until Morby collects it.
+    resetGame(PRACTICE);
+    game.crates[0].gear = KIT;
+    tick((Input){.bomb = true}, step);
+    for (int i = 0; i < 120; i++)
+        tick((Input){0}, step);
+    assert(game.bombs == 2 && !game.crates[0].hp && !game.crates[0].taken);
+    game.hero.x = game.crates[0].x;
+    collectGear();
+    collectGear();
+    assert(game.bombs == 3 && game.crates[0].taken);
+}
+
+static void checkGear(void)
+{
+    startStage(FLOODGATE, 0);
+    Enemy *foe = game.foes;
+    foe->x = game.hero.x + 30;
+    game.gear = VULCAN;
+    game.ammo = 1;
+    tick((Input){.fire = true}, step);
+    assert(foe->hp <= 0 && game.hero.slash > 0 && game.ammo == 1);
+    for (int i = 0; i < 30; i++)
+        tick((Input){.fire = true}, step);
+    assert(!game.ammo && game.gear == STANDARD);
+
+    startStage(FLOODGATE, 0);
+    for (int i = 0; i < 4; i++)
+        foe[i].x = 180 + i * 70;
+    assert(shoot(180, 23, 491, 0, ARC_ROUND));
+    projectiles(step);
+    assert(game.arcs[2].life > 0);
+    for (int i = 0; i < 4; i++)
+        assert(foe[i].hp == 1);
+    assert(shoot(180, 23, 885, 0, SLUG));
+    foe[0].hp = 10;
+    for (int i = 0; i < 36; i++)
+        projectiles(step);
+    assert(foe[0].hp == 2 && foe[3].hp <= 0); // Pierce once per target.
+    game.hero.y = 40;
+    tick((Input){.duck = true, .fire = true}, step);
+    assert(game.hero.aim < -1);
+}
+
+// React to visible threats using ordinary controls. No teleportation, time
+// skips, invulnerability or changes to enemy behaviour during a run.
+static Input fight(bool grenades)
+{
+    Pilot p = game.hero;
+    Input in = {.dir = 1, .fire = true};
+    bool danger = false, overhead = false, behind = false;
+    for (int i = 0; i < mission()->count; i++)
+    {
+        Enemy e = game.foes[i];
+        float d = e.x - p.x;
+        if (e.hp > 0 && beast(e.type) && !buried(e) && d >= -120 && d < 0)
+            behind = true;
+        if (e.hp <= 0 || d < 0 || d > 320)
+            continue;
+        if (e.type == NEST && d < 266)
+        {
+            if (grenades && game.bombs && d > 236 && p.throwing <= 0)
+                in.bomb = true;
+            if (!grenades || !game.bombs || d < 115)
+                in.duck = true;
+        }
+        if (e.type == ROLLER && d < 255)
+            in.duck = true;
+        // Take cover beneath a squad's burst while clearing it with the rifle.
+        if (game.gear == STANDARD && d < 225 && (e.type == MARINE || e.type == IMMORTAL))
+        {
+            in.dir = 0;
+            in.duck = true;
+        }
+        if (game.gear == STANDARD && d < 190 && e.type == MORTAR)
+            in.dir = 0;
+        if (elevated(e.type) && d < 269 && d > 16)
+        {
+            in.up = true;
+            if (d < 100)
+                overhead = true;
+        }
+        if (e.type >= WARDEN)
+        {
+            in.dir = (p.x < e.home - 259) - (p.x > e.home - 248);
+            in.up = e.y >= 12;
+            if (grenades && e.open > 0 && game.bombs && p.throwing <= 0 && d > 158 && e.y < 26)
+                in.bomb = true;
+        }
+        if (e.type == BURROWER && d < 105 && e.fire < .38f)
+            danger = true;
+    }
+    if (game.stage == INFERNO)
+        for (int i = 0; i < VENTS; i++)
+            if (ventX(i) - p.x >= -14 && ventX(i) - p.x < (in.dir > 0 ? 76 : 18) && ventTime(i) > 2.24f)
+                danger = true;
+    for (int i = 0; i < SHOTS; i++)
+    {
+        Shot s = game.shots[i];
+        if (!s.live || !hostile(s.kind))
+            continue;
+        float d = (s.x - p.x) * (s.vx < 0 ? 1 : -1);
+        if (s.kind == COLUMN)
+        {
+            if (s.age > .22f)
+                in.dir = p.x > s.x - 58 ? -1 : 0;
+        }
+        else if (s.kind == SHELL)
+        {
+            if (s.age > .71f && fabsf(s.x + s.vx * (1 - s.age) - p.x) < 64)
+                danger = true;
+        }
+        else if (d >= -12 && d < 86)
+        {
+            if (s.kind == BEAM || (s.kind == HOT && s.y > 21 && fabsf(s.vy) < 8))
+                in.duck = true;
+            else if (s.y < 60)
+                danger = true;
+        }
+    }
+    in.jump = danger && !p.y;
+    if (in.jump || p.y > 0 || overhead)
+        in.duck = false;
+    if (in.duck)
+        in.up = false;
+    // Turn on a leaping beast if it gets past the muzzle.
+    if (behind && !p.y)
+    {
+        in.dir = -1;
+        in.up = in.bomb = false;
+        in.duck = true;
+    }
+    return in;
+}
+
+static void checkBalance(Stage stage)
+{
+    assert(missions[stage].count > 0 && missions[stage].count <= FOES);
+    startStage(stage, 0);
+    while (game.mode == PLAY)
+        tick((Input){.dir = 1, .fire = true}, step);
+    assert(game.mode == LOST && boss()->hp == mission()->bossHP && game.remaining > 0);
+    // An empty grenade belt and missing weapon drops must never soft-lock a stage.
+    startStage(stage, 0);
+    game.bombs = 0;
+    for (int i = 0; i < CRATES; i++)
+        if (game.crates[i].gear != KIT)
+            game.crates[i].gear = STANDARD;
+    while (game.mode == PLAY)
+        tick(fight(false), step);
+    assert(game.mode != LOST && boss()->hp <= 0 && game.gear == STANDARD);
+}
+
 static void runStage(Stage stage, int score)
 {
     startStage(stage, score);
-    assert(mission()->count <= FOES && boss()->hp == mission()->bossHP);
-    assert(game.score == score && game.hero.hp == 6);
-    int phases = 0;
-    float jump = 0, bomb = 0;
-    // Use only inputs available on the touch controls. Stop short of the boss
-    // and throw bombs when it is on the ground.
+    assert(boss()->hp == mission()->bossHP);
+    assert(game.score == score && game.hero.hp == ARMOR);
+    int phases = 0, gear = 0;
+    float arrival = 0;
     while (game.mode == PLAY)
     {
-        float x = game.hero.x;
-        Input input = {.dir = 1, .fire = true};
-        if (boss()->hp > 0 && boss()->x - x < 230)
-        {
-            phases |= 1 << boss()->phase;
-            input.dir = boss()->x - x > 205;
-            if (game.time > bomb && game.bombs && boss()->y < 30)
-            {
-                input.bomb = true;
-                bomb = game.time + .45f;
-            }
-        }
-        if (game.time > jump)
-        {
-            if (stage == INFERNO)
-                for (int i = 0; i < VENTS; i++)
-                    if (ventX(i) - x > -14 && ventX(i) - x < 76 && ventTime(i) > 2.25f)
-                    {
-                        input.jump = true;
-                        jump = game.time + 1.05f;
-                    }
-            for (int i = 0; i < SHOTS; i++)
-            {
-                Shot s = game.shots[i];
-                if (s.live && s.kind == HOT && s.x > x && s.x - x < 62 && s.y < 45)
-                {
-                    input.jump = true;
-                    jump = game.time + 1.23f;
-                }
-            }
-        }
-        simulate(input);
+        phases |= 1 << boss()->phase;
+        gear |= 1 << game.gear;
+        if (!arrival && boss()->home - game.cam < WIDTH)
+            arrival = game.time;
+        simulate(fight(true));
+        assert(game.bombs >= 0 && game.bombs <= GRENADES);
         assert(game.time < mission()->seconds + 16);
     }
     assert(game.mode != LOST && game.score > score && boss()->hp <= 0);
+    assert(arrival > 95 && game.time - arrival > 14);
+    const Gear unlocks[] = {VULCAN, ARC_GUN, RAIL, SCATTER};
+    assert(gear & (1 << unlocks[stage]));
+    if (stage == BONEYARD)
+        assert(gear & (1 << RIG));
+    printf("%s: %.1fs to boss, %.1fs to finish, %d HP\n", mission()->name, arrival, game.time, game.hero.hp);
     if (stage == FLOODGATE)
     {
         assert(game.mode == WRECK && collected() == 3);
@@ -149,6 +325,12 @@ int main(void)
     assert(game.mode == LOST);
     startStage(game.stage, game.entryScore);
     assert(game.stage == STARBASE && game.score == 3200 && game.relays == 0);
+    settings.muted = true;
+    checkEncounter();
+    checkGear();
+    for (int i = 0; i < STAGES; i++)
+        checkBalance(i);
+    settings.muted = false;
     int total = 0;
     for (int i = 0; i < STAGES; i++)
     {
