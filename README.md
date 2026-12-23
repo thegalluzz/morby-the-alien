@@ -17,7 +17,7 @@ Run these commands from the repository root with GNU Make. The raylib headers an
 
 Select **New Game** or press **Enter** to start. Press **T** for optional practice or **V** for settings.
 
-Press **F2** or use **Settings → Display** to switch between **Arcade** (default), the softer **CRT TV**, and the original **Sharp** look.
+**Auto** keeps gameplay sharp and uses the softer Arcade look for menus and cutscenes. Press **F2** or use **Settings → Display** to cycle through **Auto** (default), **Arcade**, **CRT TV**, and **Sharp**.
 
 Move with **A/D**, jump with **Space**, aim up with **W** and crouch or shoot down in midair with **S**. Hold **J** to fire or hold the left mouse button to aim and fire. Throw a grenade with **E** or right-click a target. On mobile, drag **Fire** to aim and tap **Bomb** to throw.
 
