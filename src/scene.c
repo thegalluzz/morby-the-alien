@@ -216,7 +216,7 @@ static void enemy(Enemy e)
     else if (e.type == NEST)
         model(PILLBOX, x, 0, 0, -e.dir, 1 - .5f * fmaxf(0, e.recoil), 0, .66f, 1.18f, hit);
     else if (e.type == ROLLER)
-        model(MINE, x, e.y, 0, 1, 1, 0, .36f, e.fire < .6f ? 1.55f : 1.18f, hit);
+        model(MINE, x, e.y, 0, 1, 1, 0, .36f, e.fire < .6f ? 1.55f : e.fire > 1 ? .78f : 1.18f, hit);
     else if (e.type == LASER)
         model(WINCH, x, e.y, 0, 1, 1, 0, .38f, e.fire < .72f ? 1.38f : 1, hit);
     else if (flying(e.type))

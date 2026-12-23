@@ -100,8 +100,9 @@ static void checkEncounter(void)
     assert(game.hint == JUMP_HINT && collected() == 1 && game.hero.hp == ARMOR);
     tick((Input){.dir = 1, .jump = true, .fire = true}, step);
     assert(game.hero.y > 0 && game.hint == NO_HINT);
-    for (int i = 0; i < 180; i++)
-        tick(advance, step);
+    // Release the trigger so the emitter is still intact on landing.
+    for (int i = 0; i < 350; i++)
+        tick((Input){.dir = 1}, step);
     assert(!game.hero.y && game.hero.hp == ARMOR);
 
     // A broken kit stays in the world until Morby collects it.

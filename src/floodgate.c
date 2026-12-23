@@ -484,7 +484,8 @@ static void enemies(float dt)
                     e->x = b.x + 22 * (e->x > b.x ? 1 : -1);
             }
         }
-        if (!buried(*e) && fabsf(p.x - e->x) < (chief ? 58 : 18) &&
+        // After jumping a wave it must be safe to run over the spent emitter.
+        if (e->type != ROLLER && !buried(*e) && fabsf(p.x - e->x) < (chief ? 58 : 18) &&
             fabsf(center(*e) - p.y - 21) < (chief ? 40 : 32))
             hurt();
         if (!lunges && e->fire <= 0 && fabsf(dx) < 410)
@@ -499,8 +500,10 @@ static void enemies(float dt)
             }
             else if (e->type == ROLLER)
             {
+                if (fabsf(dx) < 19 && p.y < 20)
+                    hurt();
                 shoot(e->x + 19 * e->dir, 10, e->dir * 193, 0, SHOCK);
-                e->fire = 2.2f;
+                e->fire = 3.5f; // A running player can clear the screen before the next wave.
                 cueAt(SERVO_DASH, e->x);
             }
             else if (chief)
