@@ -17,7 +17,7 @@ EM_JS(void, installAudioUnlock, (), {
 });
 #endif
 
-Settings settings = {.volume = DEFAULT_VOLUME, .screenShake = true, .display = DISPLAY_ARCADE};
+Settings settings = {.volume = DEFAULT_VOLUME, .screenShake = true, .display = DISPLAY_AUTO};
 
 static void frame(void)
 {

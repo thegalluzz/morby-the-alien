@@ -15,18 +15,19 @@ typedef struct
     Rectangle less, track, more, mute;
 } VolumeControls;
 static const VolumeControls optionsVolume = {
-    {132, 106, 28, 27}, {164, 106, 184, 27}, {352, 106, 28, 27}, {122, 145, 76, 27}};
+    {132, 113, 28, 27}, {164, 113, 184, 27}, {352, 113, 28, 27}, {122, 152, 76, 27}};
 static const VolumeControls quickVolume = {
     {289, 4, 23, 24}, {313, 4, 86, 24}, {400, 4, 23, 24}, {427, 4, 23, 24}};
 static const Rectangle audioButton = {412, 6, 65, 22}, volumeBar = {288, 3, 190, 26}, closeVolume = {454, 4, 23, 24};
 static Mode volumeMode;
 static double volumeUntil;
 
-static const char *displayNames[DISPLAY_COUNT] = {"ARCADE", "CRT TV", "SHARP"};
-static const Rectangle displays[DISPLAY_COUNT] = {{188, 56, 64, 26}, {257, 56, 64, 26}, {326, 56, 64, 26}};
+static const char *displayNames[DISPLAY_COUNT] = {"AUTO", "ARCADE", "CRT TV", "SHARP"};
+static const Rectangle displays[DISPLAY_COUNT] = {
+    {188, 53, 40, 26}, {232, 53, 52, 26}, {288, 53, 51, 26}, {343, 53, 47, 26}};
 static double displayUntil;
-static Rectangle music = {204, 145, 88, 27}, shake = {298, 145, 92, 27};
-static Rectangle back = {201, 202, 110, 27}, silent = {396, 6, 108, 22};
+static Rectangle music = {204, 152, 88, 27}, shake = {298, 152, 92, 27};
+static Rectangle back = {201, 213, 110, 27}, silent = {396, 6, 108, 22};
 static bool settingsOpen, dragging;
 static Rectangle skip = {8, 6, 75, 22}, pauseButton = {482, 6, 23, 22};
 static Rectangle pad[] = {{6, 244, 40, 40},   {51, 244, 40, 40},  {96, 244, 40, 40},
@@ -251,10 +252,6 @@ static void showSettings(bool open)
 static void selectDisplay(DisplayMode mode)
 {
     settings.display = mode;
-#ifdef PLATFORM_WEB
-    // Let the browser interpolate the beam at fractional window scales.
-    EM_ASM({ Module.canvas.style.imageRendering = $0 ? 'pixelated' : 'auto'; }, mode == DISPLAY_SHARP);
-#endif
     if (!settingsOpen)
         displayUntil = GetTime() + 1.15;
     cue(BLIP);
@@ -611,9 +608,9 @@ static void volumeControl(void)
 static void settingsPanel(void)
 {
     DrawRectangle(0, 0, WIDTH, HEIGHT, Fade(INK, .42f));
-    panel(107, 21, 298, 225);
-    label("SETTINGS", 256, 32, 2, AMBER, true);
-    label(touch ? "DISPLAY" : "DISPLAY F2", 122, 64, 1, CREAM, false);
+    panel(107, 20, 298, 238);
+    label("SETTINGS", 256, 30, 2, AMBER, true);
+    label(touch ? "DISPLAY" : "DISPLAY F2", 122, 61, 1, CREAM, false);
     for (int i = 0; i < DISPLAY_COUNT; i++)
     {
         Rectangle r = displays[i];
@@ -621,13 +618,16 @@ static void settingsPanel(void)
         plate(r, selected ? VERMILION : IRON);
         label(displayNames[i], r.x + r.width / 2, r.y + 8, 1, !selected && highlighted(r) ? AMBER : CREAM, true);
     }
-    label("MASTER VOLUME", 132, 89, 1, CREAM, false);
-    label(TextFormat("%d%%", settings.volume), 360, 89, 1, MINT, true);
-    volumeSlider(&optionsVolume, 119);
+    label(settings.display == DISPLAY_AUTO ? "SHARP GAMEPLAY / ARCADE MENUS + CUTSCENES"
+                                           : TextFormat("%s ON ALL SCREENS", displayNames[settings.display]),
+          256, 83, 1, MINT, true);
+    label("MASTER VOLUME", 132, 99, 1, CREAM, false);
+    label(TextFormat("%d%%", settings.volume), 360, 99, 1, MINT, true);
+    volumeSlider(&optionsVolume, 126);
     button(optionsVolume.mute, silentVolume() ? "UNMUTE" : "MUTE", false);
     button(music, settings.musicOff ? "MUSIC OFF" : "MUSIC ON", false);
     button(shake, settings.screenShake ? "SHAKE ON" : "SHAKE OFF", false);
-    label(touch ? "DRAG TO ADJUST VOLUME" : "ARROWS VOLUME   M MUTE   B MUSIC   S SHAKE", 256, 183, 1, CREAM, true);
+    label(touch ? "DRAG TO ADJUST VOLUME" : "ARROWS VOLUME   M MUTE   B MUSIC   S SHAKE", 256, 191, 1, CREAM, true);
     button(back, touch ? "BACK" : "BACK  ESC", true);
 }
 static void bar(int x, int y, int w, float f)

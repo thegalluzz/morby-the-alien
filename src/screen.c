@@ -112,7 +112,23 @@ static float lineStrength(void)
 
 void endPicture(bool cinema, int top, int bottom)
 {
-    bool tv = settings.display == DISPLAY_TV, sharp = settings.display == DISPLAY_SHARP;
+    DisplayMode display = settings.display;
+    if (display == DISPLAY_AUTO)
+    {
+        // These menus use the level as their backdrop.
+        bool menu = game.mode == PAUSE || game.mode == LOST || game.mode == TRAINED;
+        display = cinema || menu ? DISPLAY_ARCADE : DISPLAY_SHARP;
+    }
+    bool tv = display == DISPLAY_TV, sharp = display == DISPLAY_SHARP;
+#ifdef PLATFORM_WEB
+    // Fractional browser scaling must follow the picture on scene changes too.
+    static bool pixelated;
+    if (pixelated != sharp)
+    {
+        EM_ASM({ Module.canvas.style.imageRendering = $0 ? 'pixelated' : 'auto'; }, sharp);
+        pixelated = sharp;
+    }
+#endif
     // Both render textures are upside down.
     Vector4 area = {WIDTH, HEIGHT, HEIGHT - bottom, bottom - top};
     Vector4 spot = {0};
