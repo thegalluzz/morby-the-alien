@@ -286,6 +286,8 @@ static inline int collected(void) { return game.parts[0].taken + game.parts[1].t
 void resetGame(Mode mode);
 void beginIntro(bool deploy);
 void startStage(Stage stage, int score);
+bool canRetryBoss(void);
+void retryBoss(void);
 void finishMovie(void);
 void updateMovie(float dt);
 float ventTime(int index);

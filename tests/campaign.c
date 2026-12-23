@@ -246,6 +246,7 @@ static void checkBalance(Stage stage)
     while (game.mode == PLAY)
         tick((Input){.dir = 1, .fire = true}, step);
     assert(game.mode == LOST && boss()->hp == mission()->bossHP && game.remaining > 0);
+    assert(!canRetryBoss());
     // An empty grenade belt and missing weapon drops must never soft-lock a stage.
     startStage(stage, 0);
     game.bombs = 0;
@@ -255,6 +256,32 @@ static void checkBalance(Stage stage)
     while (game.mode == PLAY)
         tick(fight(false), step);
     assert(game.mode != LOST && boss()->hp <= 0 && game.gear == STANDARD);
+}
+
+static void checkArenaRetry(void)
+{
+    startStage(STARBASE, 3200);
+    while (game.mode == PLAY && boss()->hp == mission()->bossHP)
+        tick(fight(true), step);
+    assert(game.mode == PLAY && game.relays == 2);
+    float time = game.remaining;
+    while (game.mode == PLAY)
+        tick((Input){0}, step);
+    assert(canRetryBoss());
+    retryBoss();
+    assert(game.mode == PLAY && game.remaining > time && game.score > game.entryScore);
+    assert(game.relays == 2 && boss()->hp == mission()->bossHP);
+    int score = game.score, bombs = game.bombs;
+    time = game.remaining;
+    tick((Input){.bomb = true}, step);
+    assert(game.bombs == bombs - 1);
+    while (game.mode == PLAY)
+        tick((Input){0}, step);
+    retryBoss();
+    assert(game.mode == PLAY && game.bombs == bombs && game.score == score && game.remaining == time);
+    startStage(game.stage, game.entryScore);
+    enter(LOST);
+    assert(!canRetryBoss() && game.score == 3200 && game.relays == 0);
 }
 
 static void runStage(Stage stage, int score)
@@ -328,6 +355,7 @@ int main(void)
     settings.muted = true;
     checkEncounter();
     checkGear();
+    checkArenaRetry();
     for (int i = 0; i < STAGES; i++)
         checkBalance(i);
     settings.muted = false;

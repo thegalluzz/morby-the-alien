@@ -1,6 +1,8 @@
 #include "combat.h"
 
 Game game;
+static Game arena;
+static bool arenaSaved;
 const char *partNames[3] = {"POWER CELL", "GUIDANCE GYRO", "DRIVE CORE"};
 
 void tell(const char *msg)
@@ -33,6 +35,7 @@ void finishMovie(void)
 
 static void resetStage(Stage stage, int score, Mode mode)
 {
+    arenaSaved = false;
     game = (Game){.hero = {.x = 112, .dir = 1, .hp = ARMOR},
                   .stage = stage,
                   .score = score,
@@ -88,6 +91,17 @@ void beginIntro(bool deploy)
     game.waitingForAudio = !settings.muted && settings.volume > 0;
 }
 void startStage(Stage stage, int score) { resetStage(stage, score, PLAY); }
+
+bool canRetryBoss(void) { return game.mode == LOST && arenaSaved; }
+
+void retryBoss(void)
+{
+    if (canRetryBoss())
+    {
+        game = arena;
+        cue(BLIP);
+    }
+}
 
 float objective(void)
 {
@@ -645,6 +659,14 @@ void tick(Input in, float dt)
         }
     }
     game.cam += (limit(game.hero.x - 155, 0, mission()->exitX - 438) - game.cam) * fminf(1, dt * 8);
+    // Keep the first approach, just before the last supply crate. Replaying a
+    // fight restores the same clock, score, ammo and pickups on every attempt.
+    if (!arenaSaved && boss()->home - game.cam < WIDTH + 70 && boss()->hp == mission()->bossHP &&
+        (game.stage != FLOODGATE || collected() == 2) && (game.stage != STARBASE || game.relays == 2))
+    {
+        arena = game;
+        arenaSaved = true;
+    }
     if (game.hero.x >= mission()->exitX - 48 && boss()->hp <= 0 &&
         (game.stage != FLOODGATE || collected() == 3))
     {

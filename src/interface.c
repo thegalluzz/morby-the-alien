@@ -7,6 +7,7 @@ static const Rectangle choices[] = {{244, 130, 246, 33}, {244, 166, 246, 33},
 static int selection;
 static bool canReplay;
 static Rectangle action = {185, 127, 142, 28};
+static Rectangle retryArena = {185, 160, 142, 28};
 static Rectangle pauseOptions = {260, 137, 96, 28}, resume = {156, 137, 96, 28};
 
 typedef struct
@@ -403,6 +404,8 @@ void handleInput(Input *input)
         case LOST:
             if (enterKey || clicked(action))
                 startStage(game.stage, game.entryScore);
+            else if (canRetryBoss() && (key[KEY_B] || clicked(retryArena)))
+                retryBoss();
             else if (cancel || clicked(skip))
                 resetGame(BRIEFING);
             break;
@@ -893,13 +896,15 @@ void drawUI(void)
         break;
     case LOST:
         button(skip, "MENU", false);
-        panel(107, 58, 298, 111);
+        panel(107, 58, 298, canRetryBoss() ? 142 : 111);
         label("MISSION FAILED", 256, 74, 2, AMBER, true);
         label(game.remaining > 0        ? "SUIT OFFLINE"
               : game.stage == FLOODGATE ? "THE GATE HAS CLOSED"
                                         : "TIME EXPIRED",
               256, 105, 1, MINT, true);
         button(action, touch ? "RETRY MISSION" : "RETRY MISSION  ENTER", true);
+        if (canRetryBoss())
+            button(retryArena, touch ? "RETRY BOSS" : "RETRY BOSS  B", false);
         break;
     case CLEARED:
     {
