@@ -6,12 +6,31 @@ Overlord Vark has a 1,000,000-credit bounty on his head. Get Morby’s ship flyi
 
 ![Morby facing the Warden, the Jailor, the Scrap King and Overlord Vark](docs/campaign.jpg)
 
-## Build and play
+## Build and run
 
-Run these commands from the repository root with GNU Make. The raylib headers and libraries are included.
+Run the commands from the repository root with GNU Make. The repository includes raylib and the exported game assets. You only need Blender to edit the models.
 
-- **Browser:** With [Emscripten](https://emscripten.org/docs/getting_started/downloads.html) activated, run `make web`, then `python -m http.server 8080 --directory builds/web`. Open [localhost:8080/game.html](http://localhost:8080/game.html).
-- **Windows:** With MinGW-w64 GCC installed, run `make windows`, then `.\builds\windows\game.exe`.
+### Browser (WebAssembly)
+
+Activate [Emscripten](https://emscripten.org/docs/getting_started/downloads.html), then build and serve the game locally with Python 3:
+
+```sh
+make web
+python -m http.server 8080 --bind 127.0.0.1 --directory builds/web
+```
+
+Open [127.0.0.1:8080/game.html](http://127.0.0.1:8080/game.html).
+
+### Windows (64-bit)
+
+With MinGW-w64 GCC on your `PATH`, run:
+
+```powershell
+make windows
+.\builds\windows\game.exe
+```
+
+Run `make check` on Windows to test all four missions, weapon pickups and boss retries.
 
 ## How to play
 
