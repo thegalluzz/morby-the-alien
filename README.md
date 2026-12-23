@@ -19,6 +19,8 @@ Move with **A/D**, aim up with **W**, crouch with **S**, and jump with **Space**
 
 Select **New Game** or press **Enter** to watch the opening and start Floodgate. Press **T** for the tutorial or **V** for settings. Touch controls are available on mobile.
 
+Select the speaker to drag the volume slider or mute the game. **−** and **+** adjust volume in 5% steps.
+
 Press **E** to repair and launch. **Enter** continues or skips a scene. **R** replays the [cutscene](docs/cinematics.jpg) on a mission clear screen or the opening when you return to the menu.
 
 ## 3D models

@@ -216,6 +216,22 @@ def icon(kind):
             pen.line((x, 12, x+3, 12), bone[5])
             pen.line((x, 3, x+3, 3), bone[0])
             pen.line((x+3, 4, x+3, 11), bone[4])
+    elif kind in ('minus', 'plus', 'close'):
+        mask = Image.new('1', sprite.size)
+        edge = ImageDraw.Draw(mask)
+        if kind == 'close':
+            edge.line((6, 3, 14, 11), 1, 3)
+            edge.line((14, 3, 6, 11), 1, 3)
+        else:
+            edge.rectangle((4, 6, 15, 9), 1)
+            if kind == 'plus':
+                edge.rectangle((8, 2, 11, 13), 1)
+        ink = mask.load()
+        for y in range(2, 14):
+            for x in range(4, 16):
+                if ink[x, y]:
+                    shade = 0 if not ink[x, y-1] else 5 if not ink[x, y+1] else 2 if ink[x+1, y] else 4
+                    pen.point((x, y), bone[shade])
     else:
         pen.polygon([(2, 5), (5, 5), (9, 2), (10, 2), (10, 13), (9, 13), (5, 10), (2, 10)], bone[2])
         pen.line((2, 5, 5, 5, 9, 2), bone[0])
@@ -232,14 +248,26 @@ def icon(kind):
     return sprite
 
 
+def fader(height):
+    knob = Image.new('RGBA', (7, height), steel[7])
+    pen = ImageDraw.Draw(knob)
+    pen.rectangle((1, 1, 5, height-2), face[3])
+    pen.line((1, height-4, 1, 2, 5, 2), face[1])
+    pen.line((1, height-2, 5, height-2, 5, 3), face[5])
+    pen.line((3, height//2-2, 3, height//2+2), face[7])
+    return knob
+
+
 sheet = Image.new('RGBA', (256, 149))
 sheet.paste(logo, (0, 0))
 sheet.paste(swipe(), (0, 96))
 sheet.paste(tracer(), (0, 132))
-for i, kind in enumerate(['speaker', 'mute', 'pause']):
+for i, kind in enumerate(['speaker', 'mute', 'pause', 'minus', 'plus', 'close']):
     sheet.paste(icon(kind), (40+i*20, 132))
 for i, ramp in enumerate(['0b0c12 202022 3a3b32 716c57 b49f72 534938',
                           '180e17 792718 b94419 ed8225 ffd462 c05b1d',
                           '0a0c11 24221f 11130ff0 594f39 9e8960 43382b']):
-    sheet.paste(casting(ramp), (100+i*17, 132))
+    sheet.paste(casting(ramp), (160+i*17, 132))
+sheet.paste(fader(11), (211, 132))
+sheet.paste(fader(17), (218, 132))
 sheet.save(ASSETS/'title.png', optimize=True)

@@ -8,23 +8,35 @@ static int selection;
 static bool canReplay;
 static Rectangle action = {185, 127, 142, 28};
 static Rectangle pauseOptions = {260, 137, 96, 28}, resume = {156, 137, 96, 28};
-static Rectangle quieter = {132, 106, 28, 27}, louder = {352, 106, 28, 27}, track = {168, 106, 176, 27};
-static Rectangle mute = {122, 145, 76, 27}, music = {204, 145, 88, 27}, shake = {298, 145, 92, 27};
+
+typedef struct
+{
+    Rectangle less, track, more, mute;
+} VolumeControls;
+static const VolumeControls optionsVolume = {
+    {132, 106, 28, 27}, {164, 106, 184, 27}, {352, 106, 28, 27}, {122, 145, 76, 27}};
+static const VolumeControls quickVolume = {
+    {289, 4, 23, 24}, {313, 4, 86, 24}, {400, 4, 23, 24}, {427, 4, 23, 24}};
+static const Rectangle audioButton = {412, 6, 65, 22}, volumeBar = {288, 3, 190, 26}, closeVolume = {454, 4, 23, 24};
+static Mode volumeMode;
+static double volumeUntil;
+
+static Rectangle music = {204, 145, 88, 27}, shake = {298, 145, 92, 27};
 static Rectangle back = {201, 202, 110, 27}, silent = {396, 6, 108, 22};
 static bool settingsOpen, dragging;
-static Rectangle skip = {8, 6, 75, 22}, pauseButton = {482, 6, 23, 22}, audioButton = {454, 6, 23, 22};
+static Rectangle skip = {8, 6, 75, 22}, pauseButton = {482, 6, 23, 22};
 static Rectangle pad[] = {{6, 244, 40, 40},   {51, 244, 40, 40},  {96, 244, 40, 40},
                           {375, 244, 40, 40}, {420, 244, 40, 40}, {465, 244, 40, 40}};
-static Vector2 cursor;
-static bool pressed;
+static Vector2 cursor, pointerAt;
+static bool pressed, pointerHeld;
 static bool clicked(Rectangle rect) { return pressed && CheckCollisionPointRec(cursor, rect); }
 #ifdef PLATFORM_WEB
 #include <emscripten/emscripten.h>
 #include <emscripten/html5.h>
 // Keep short taps until the next render frame, including on slow phones.
-static bool pending, mouseHeld;
+static bool pending;
 static Vector2 points[32], pressAt, mouseAt;
-static int pointCount;
+static int pointCount, pointerId;
 static Vector2 canvasPoint(int x, int y)
 {
     double w, h;
@@ -39,15 +51,24 @@ static bool touchEvent(int event, const EmscriptenTouchEvent *e, void *unused)
     for (int i = 0; i < e->numTouches; i++)
     {
         EmscriptenTouchPoint p = e->touches[i];
-        if ((event == EMSCRIPTEN_EVENT_TOUCHEND || event == EMSCRIPTEN_EVENT_TOUCHCANCEL) && p.isChanged)
-            continue;
+        bool ended = (event == EMSCRIPTEN_EVENT_TOUCHEND || event == EMSCRIPTEN_EVENT_TOUCHCANCEL) && p.isChanged;
         Vector2 v = canvasPoint(p.targetX, p.targetY);
-        points[pointCount++] = v;
-        if (event == EMSCRIPTEN_EVENT_TOUCHSTART && p.isChanged)
+        if (event == EMSCRIPTEN_EVENT_TOUCHSTART && p.isChanged && !dragging)
         {
+            pointerId = p.identifier;
             pressAt = v;
             pending = true;
         }
+        // A finger moving the fader must not take over a held movement pad or fire.
+        if (p.identifier == pointerId)
+        {
+            pointerAt = v;
+            pointerHeld = !ended;
+            if (dragging)
+                continue;
+        }
+        if (!ended)
+            points[pointCount++] = v;
     }
     return true;
 }
@@ -56,16 +77,20 @@ static bool mouseEvent(int event, const EmscriptenMouseEvent *e, void *unused)
     (void)unused;
     if (event == EMSCRIPTEN_EVENT_MOUSEUP)
     {
-        mouseHeld = false;
+        if (!touch && !e->button)
+            pointerHeld = false;
         return false;
     }
     mouseAt = canvasPoint(e->targetX, e->targetY);
     if (event == EMSCRIPTEN_EVENT_MOUSEDOWN && !e->button)
     {
-        mouseHeld = pending = true;
-        pressAt = mouseAt;
+        pointerHeld = pending = true;
         touch = false;
+        pressAt = mouseAt;
     }
+    // Hover can move again between button-up and the next rendered frame.
+    if (!touch && pointerHeld)
+        pointerAt = mouseAt;
     return false;
 }
 void initInput(void)
@@ -100,8 +125,10 @@ static bool holding(Rectangle rect)
             return true;
     return false;
 }
-static bool mouseHeld;
 #endif
+static bool volumeOpen(void) { return volumeUntil > 0 && volumeMode == game.mode; }
+static bool silentVolume(void) { return settings.muted || !settings.volume; }
+
 static void toggleMute(void)
 {
     if (!settings.volume)
@@ -114,16 +141,97 @@ static void toggleMute(void)
     applyVolume();
     cue(BLIP);
 }
+
+static int volumeStep(const bool *key, Rectangle hover)
+{
+    int step = (key[KEY_EQUAL] || key[KEY_KP_ADD]) - (key[KEY_MINUS] || key[KEY_KP_SUBTRACT]);
+    if (!touch && CheckCollisionPointRec(cursor, hover))
+    {
+        float wheel = GetMouseWheelMove();
+        step += (wheel > 0) - (wheel < 0);
+    }
+    return step;
+}
+
+// Keep four pixels of hit area beyond each end so taps can reach 0 and 100.
+static bool adjustVolume(const VolumeControls *controls, int step, bool muteKey)
+{
+    Rectangle track = controls->track;
+    if (clicked(controls->mute) || muteKey)
+    {
+        toggleMute();
+        return true;
+    }
+    step += clicked(controls->more) - clicked(controls->less);
+    if (clicked(track))
+        dragging = true;
+    if (!dragging && !step)
+        return false;
+    float target = dragging ? 100 * (pointerAt.x - track.x - 4) / (track.width - 8) : settings.volume + step * 5;
+    settings.volume = (int)roundf(limit(target, 0, 100));
+    settings.muted = false;
+    applyVolume();
+    dragging = dragging && pointerHeld;
+    if (!dragging)
+        cue(BLIP);
+    return true;
+}
+
+static bool handleVolume(bool *key)
+{
+    bool available = !game.waitingForAudio && IsWindowFocused();
+    if (!available || !volumeOpen())
+    {
+        volumeUntil = 0;
+        dragging = false;
+        if (!available)
+            return false;
+        int step = volumeStep(key, audioButton);
+        if (!clicked(audioButton) && !step)
+            return false;
+        volumeMode = game.mode;
+        volumeUntil = GetTime() + 4;
+        if (step)
+            adjustVolume(&quickVolume, step, false);
+        return pressed;
+    }
+    if (key[KEY_ESCAPE] || clicked(closeVolume) || (pressed && !clicked(volumeBar)))
+    {
+        key[KEY_ESCAPE] = false;
+        volumeUntil = 0;
+        dragging = false;
+        return pressed;
+    }
+    // Keep movement keys available during play, even while the slider is up.
+    int step = volumeStep(key, volumeBar);
+    if (game.mode != PLAY && game.mode != PRACTICE)
+        step += key[KEY_RIGHT] - key[KEY_LEFT];
+    bool adjusted = adjustVolume(&quickVolume, step, key[KEY_M]);
+    key[KEY_M] = false;
+    if (adjusted || clicked(volumeBar) || (!touch && CheckCollisionPointRec(cursor, volumeBar)))
+        volumeUntil = GetTime() + 4;
+    else if (GetTime() >= volumeUntil)
+        volumeUntil = 0;
+    return pressed;
+}
+
+static void showSettings(bool open)
+{
+    volumeUntil = 0;
+    dragging = false;
+    settingsOpen = open;
+    cue(BLIP);
+}
+
 static void adjustSettings(const bool *key)
 {
     if (clicked(back) || key[KEY_ESCAPE] || key[KEY_ENTER] || key[KEY_V])
     {
-        settingsOpen = dragging = false;
-        cue(BLIP);
+        showSettings(false);
         return;
     }
-    if (clicked(mute) || key[KEY_M])
-        toggleMute();
+    int step = volumeStep(key, optionsVolume.track) + key[KEY_RIGHT] - key[KEY_LEFT];
+    adjustVolume(&optionsVolume, step, key[KEY_M]);
     if (clicked(music) || key[KEY_B])
     {
         settings.musicOff = !settings.musicOff;
@@ -134,30 +242,6 @@ static void adjustSettings(const bool *key)
         settings.screenShake = !settings.screenShake;
         cue(BLIP);
     }
-
-    bool held = mouseHeld;
-#ifdef PLATFORM_WEB
-    if (touch)
-    {
-        held = pointCount > 0;
-        if (held && !pressed)
-            cursor = points[0];
-    }
-#endif
-    int step = (clicked(louder) || key[KEY_RIGHT]) - (clicked(quieter) || key[KEY_LEFT]);
-    if (clicked(track))
-        dragging = true;
-    if (dragging || step)
-    {
-        float target = dragging ? 100 * (cursor.x - track.x) / track.width : settings.volume + step * 5;
-        settings.volume = (int)roundf(limit(target, 0, 100));
-        settings.muted = false;
-        applyVolume();
-        if (!dragging || !held)
-            cue(BLIP);
-    }
-    if (!held)
-        dragging = false;
 }
 
 static void selectMenu(const bool *key, bool mouseMoved)
@@ -183,10 +267,7 @@ static void selectMenu(const bool *key, bool mouseMoved)
         return;
     selection = NEW_GAME;
     if (choice == OPTIONS)
-    {
-        settingsOpen = true;
-        cue(BLIP);
-    }
+        showSettings(true);
     else if (choice == TUTORIAL)
         resetGame(PRACTICE);
     else
@@ -201,41 +282,35 @@ void handleInput(Input *input)
     if (!IsWindowFocused())
     {
         pointCount = 0;
-        mouseHeld = false;
+        pointerHeld = false;
     }
     pressed = pending;
     pending = false;
-    if (pressed || !touch)
-        cursor = pressed ? pressAt : mouseAt;
+    cursor = pressed ? pressAt : touch ? pointerAt : mouseAt;
 #else
-    cursor = logical(GetMousePosition());
+    cursor = pointerAt = logical(GetMousePosition());
     pressed = IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
-    mouseHeld = IsMouseButtonDown(MOUSE_BUTTON_LEFT);
+    pointerHeld = IsMouseButtonDown(MOUSE_BUTTON_LEFT);
 #endif
-    if (!mouseHeld && !pressed)
+    if (!pointerHeld && !pressed)
         blockClick = false;
     bool key[512] = {0};
     for (int k = GetKeyPressed(); k; k = GetKeyPressed())
         if (k > 0 && k < 512)
             key[k] = true;
-    bool enterKey = key[KEY_ENTER], cancel = key[KEY_ESCAPE], m = key[KEY_M];
-    bool use = key[KEY_E] || enterKey || clicked(action);
     if (settingsOpen)
     {
         blockClick = true;
         adjustSettings(key);
         return;
     }
+    if (handleVolume(key))
+        blockClick = true;
+    bool enterKey = key[KEY_ENTER], cancel = key[KEY_ESCAPE], m = key[KEY_M];
+    bool use = key[KEY_E] || enterKey || clicked(action);
     if (game.mode == PAUSE && (clicked(pauseOptions) || key[KEY_V]))
     {
-        settingsOpen = true;
-        cue(BLIP);
-        return;
-    }
-    if (!game.waitingForAudio && clicked(audioButton))
-    {
-        toggleMute();
-        blockClick = true;
+        showSettings(true);
         return;
     }
     if (game.mode == INTRO || game.mode == LAUNCH)
@@ -340,7 +415,7 @@ void handleInput(Input *input)
     oldJump = jump;
     oldBomb = bomb;
     input->fire = key[KEY_J] || IsKeyDown(KEY_J) || (touch && holding(pad[5]));
-    input->mouse = !touch && !blockClick && (pressed || mouseHeld);
+    input->mouse = !touch && !blockClick && (pressed || pointerHeld);
     input->cursor = cursor;
 }
 
@@ -414,7 +489,7 @@ void label(const char *text, int x, int y, int size, Color color, bool center)
 typedef enum { IRON, VERMILION, RECESSED } Finish;
 static void plate(Rectangle rect, Finish finish)
 {
-    NPatchInfo patch = {{100 + 17 * finish, 132, 17, 17}, 8, 8, 8, 8, NPATCH_NINE_PATCH};
+    NPatchInfo patch = {{160 + 17 * finish, 132, 17, 17}, 8, 8, 8, 8, NPATCH_NINE_PATCH};
     DrawTextureNPatch(title, patch, rect, (Vector2){0}, 0, WHITE);
 }
 static void panel(int x, int y, int w, int h)
@@ -430,11 +505,50 @@ static void button(Rectangle rect, const char *name, bool focus)
     plate(rect, focus || highlighted(rect) ? VERMILION : IRON);
     label(name, rect.x + rect.width / 2, rect.y + rect.height / 2 - 5, 1, CREAM, true);
 }
-typedef enum { SPEAKER, MUTED, PAUSE_BARS } Icon;
+typedef enum { SPEAKER, MUTED, PAUSE_BARS, MINUS, PLUS, CLOSE } Icon;
+static void drawIcon(Icon icon, int x, int y)
+{
+    DrawTextureRec(title, (Rectangle){40 + icon * 20, 132, 20, 16}, (Vector2){x, y}, WHITE);
+}
 static void iconButton(Rectangle rect, Icon icon)
 {
     plate(rect, highlighted(rect) ? VERMILION : IRON);
-    DrawTextureRec(title, (Rectangle){40 + icon * 20, 132, 20, 16}, (Vector2){rect.x + 1, rect.y + 2}, WHITE);
+    drawIcon(icon, rect.x + (int)(rect.width - 20) / 2, rect.y + (int)rect.height / 2 - 9);
+}
+static void volumeSlider(const VolumeControls *controls, int y)
+{
+    iconButton(controls->less, MINUS);
+    iconButton(controls->more, PLUS);
+    int x = controls->track.x + 4, w = controls->track.width - 8;
+    int level = (int)roundf(w * settings.volume / 100.f);
+    DrawRectangle(x - 1, y - 4, w + 2, 9, (Color){7, 9, 12, 255});
+    DrawRectangle(x, y - 3, w, 7, (Color){58, 65, 59, 255});
+    DrawRectangle(x, y - 3, level, 7, settings.muted ? GRAY : MINT);
+    DrawRectangle(x, y + 1, level, 3, settings.muted ? DARKGRAY : (Color){49, 175, 138, 255});
+    for (int i = 1; i < 20; i++)
+        DrawRectangle(x + w * i / 20, y - 3, 1, 7, INK);
+    Rectangle knob = controls == &quickVolume ? (Rectangle){211, 132, 7, 11} : (Rectangle){218, 132, 7, 17};
+    DrawTextureRec(title, knob, (Vector2){x + level - 3, y - (int)knob.height / 2}, WHITE);
+}
+static void volumeControl(void)
+{
+    Icon icon = silentVolume() ? MUTED : SPEAKER;
+    if (!volumeOpen())
+    {
+        plate(audioButton, highlighted(audioButton) ? VERMILION : IRON);
+        for (int i = 0; i < 4; i++)
+            DrawRectangle(416 + i, 16 - i, 1, i * 2 + 1, AMBER);
+        label(TextFormat("%d%%", settings.muted ? 0 : settings.volume), 437, 12, 1, CREAM, true);
+        drawIcon(icon, 454, 8);
+        return;
+    }
+    plate(quickVolume.track, RECESSED);
+    label(silentVolume() ? "MUTED" : "VOLUME", 317, 7, 1, silentVolume() ? AMBER : CREAM, false);
+    const char *percent = TextFormat("%d%%", settings.volume);
+    label(percent, 395 - textWidth(percent, 1), 7, 1, settings.muted ? LIGHTGRAY : MINT, false);
+    volumeSlider(&quickVolume, 21);
+    iconButton(quickVolume.mute, icon);
+    iconButton(closeVolume, CLOSE);
 }
 static void settingsPanel(void)
 {
@@ -443,13 +557,8 @@ static void settingsPanel(void)
     label("SETTINGS", 256, 60, 2, AMBER, true);
     label("MASTER VOLUME", 132, 89, 1, CREAM, false);
     label(TextFormat("%d%%", settings.volume), 360, 89, 1, MINT, true);
-    button(quieter, "-", false);
-    button(louder, "+", false);
-    int level = (int)roundf(track.width * settings.volume / 100.f);
-    DrawRectangle(track.x, 116, track.width, 7, (Color){69, 75, 64, 255});
-    DrawRectangle(track.x, 116, level, 7, settings.muted ? GRAY : MINT);
-    DrawRectangle(track.x + level - 3, 111, 6, 17, AMBER);
-    button(mute, settings.muted || !settings.volume ? "UNMUTE" : "MUTE", false);
+    volumeSlider(&optionsVolume, 119);
+    button(optionsVolume.mute, silentVolume() ? "UNMUTE" : "MUTE", false);
     button(music, settings.musicOff ? "MUSIC OFF" : "MUSIC ON", false);
     button(shake, settings.screenShake ? "SHAKE ON" : "SHAKE OFF", false);
     label(touch ? "DRAG TO ADJUST VOLUME" : "ARROWS VOLUME   M MUTE   B MUSIC   S SHAKE", 256, 183, 1, CREAM, true);
@@ -496,9 +605,9 @@ static void mainMenu(void)
 
 static void trained(void)
 {
-    panel(76, 14, 360, 149);
-    label("TRAINING COMPLETE", 256, 27, 1, MINT, true);
-    label("READY TO DEPLOY", 256, 45, 2, AMBER, true);
+    panel(76, 31, 360, 132);
+    label("TRAINING COMPLETE", 256, 39, 1, MINT, true);
+    label("READY TO DEPLOY", 256, 55, 2, AMBER, true);
     label("RECOVER THE POWER CELL AND GYRO FROM MARKED ENEMIES", 256, 81, 1, CREAM, true);
     label("BEAT THE WARDEN FOR THE DRIVE CORE", 256, 95, 1, CREAM, true);
     label("REACH THE WRECK IN 90 SECONDS AND REPAIR YOUR SHIP", 256, 109, 1, AMBER, true);
@@ -538,18 +647,21 @@ static void status(void)
     label(TextFormat("B%02i", game.bombs), 104, 23, 1, CREAM, false);
     label(TextFormat("%02i", (int)ceilf(game.remaining)), 256, 10, 3, game.remaining < 11 ? ORANGE : AMBER,
           true);
-    panel(370, 7, 77, 22);
+    // Leave room for the expanded volume control without covering the mission or timer.
+    int panelX = volumeOpen() ? 144 : 328;
+    panel(panelX, 7, 77, 22);
     if (game.stage == FLOODGATE)
-        label("PARTS", 375, 14, 1, CREAM, false);
+        label("PARTS", panelX + 5, 14, 1, CREAM, false);
     else if (game.stage == STARBASE)
-        label(boss()->hp <= 0 ? "MELTDOWN" : TextFormat("RELAYS %d/2", game.relays), 409, 14, 1, AMBER, true);
+        label(boss()->hp <= 0 ? "MELTDOWN" : TextFormat("RELAYS %d/2", game.relays), panelX + 39, 14, 1, AMBER, true);
     else
-        label(game.stage == BONEYARD ? "MISSION 03" : "MISSION 04", 409, 14, 1, AMBER, true);
+        label(game.stage == BONEYARD ? "MISSION 03" : "MISSION 04", panelX + 39, 14, 1, AMBER, true);
     for (int i = 0; i < 3 && game.stage == FLOODGATE; i++)
     {
-        DrawRectangle(412 + i * 11, 12, 8, 12, game.parts[i].taken ? AMBER : GRAY);
-        DrawRectangle(413 + i * 11, 13, 6, 10, INK);
-        DrawRectangle(414 + i * 11, 14, 4, 8, game.parts[i].taken ? MINT : DARKGRAY);
+        int x = panelX + 42 + i * 11;
+        DrawRectangle(x, 12, 8, 12, game.parts[i].taken ? AMBER : GRAY);
+        DrawRectangle(x + 1, 13, 6, 10, INK);
+        DrawRectangle(x + 2, 14, 4, 8, game.parts[i].taken ? MINT : DARKGRAY);
     }
     if (boss()->x - game.cam < 510 && boss()->hp > 0)
     {
@@ -608,7 +720,6 @@ void drawUI(void)
         label("STARTING AUDIO   /   TAP TO RETRY", 256, 260, 1, MINT, true);
         return;
     }
-    iconButton(audioButton, settings.muted || !settings.volume ? MUTED : SPEAKER);
     switch (mode)
     {
     case INTRO:
@@ -681,4 +792,5 @@ void drawUI(void)
         button(action, touch ? "MENU" : "MENU  ENTER", true);
         break;
     }
+    volumeControl();
 }
