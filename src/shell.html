@@ -8,11 +8,37 @@
   <style>
     body { margin:0; height:100dvh; display:grid; place-items:center; background:#0b0e0d; overflow:hidden }
     canvas { width:min(100vw,177.778dvh); height:auto; touch-action:none; outline:none; cursor:crosshair }
+    output { position:absolute; color:white; background:#0b0e0d; font:1rem system-ui; padding:1rem; text-align:center }
   </style>
 </head>
 <body>
   <canvas id="canvas" tabindex="0" aria-label="Morby the Alien" oncontextmenu="return false"></canvas>
-  <script>var Module = {canvas: document.getElementById('canvas')};</script>
+  <output>Loading Morby the Alien…</output>
+  <script>
+    const message = document.querySelector('output');
+    function loadFailed() {
+      message.textContent = 'Could not load Morby. Check your connection and WebGL support, then reload.';
+      message.hidden = false;
+    }
+    window.addEventListener('error', loadFailed, true);
+    window.addEventListener('unhandledrejection', loadFailed);
+    var Module = {
+      canvas: document.getElementById('canvas'),
+      onAbort: loadFailed,
+      postRun: () => {
+        message.hidden = true;
+        window.removeEventListener('error', loadFailed, true);
+        window.removeEventListener('unhandledrejection', loadFailed);
+      }
+    };
+    window.addEventListener('keydown', event => {
+      // Let the browser move focus out of the game before GLFW can consume Tab.
+      if (event.key === 'Tab') event.stopImmediatePropagation();
+      if (event.key === 'Escape' && parent !== window && document.referrer) {
+        parent.postMessage('exit-fullscreen', new URL(document.referrer).origin);
+      }
+    }, true);
+  </script>
   {{{ SCRIPT }}}
 </body>
 </html>

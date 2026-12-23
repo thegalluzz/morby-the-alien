@@ -2,6 +2,8 @@
 
 A four-mission run-and-gun game inspired by *Metal Slug*, written in C with [raylib](https://www.raylib.com/).
 
+[Play Morby the Alien in your browser](https://thegalluzz.github.io/morby-the-alien/).
+
 Overlord Vark has a 1,000,000-credit bounty on his head. Get Morby’s ship flying again at [Floodgate](docs/causeway.png), escape the Starbase and track Vark through the Boneyard to Inferno.
 
 ![Morby facing the Warden, the Jailor, the Scrap King and Overlord Vark](docs/campaign.jpg)
@@ -20,6 +22,11 @@ python -m http.server 8080 --bind 127.0.0.1 --directory builds/web
 ```
 
 Open [127.0.0.1:8080/game.html](http://127.0.0.1:8080/game.html).
+
+Every push to `master` runs `make web` with Emscripten 3.1.74 in GitHub Actions
+and publishes the game to GitHub Pages. The website embeds
+[`game.html`](https://thegalluzz.github.io/morby-the-alien/game.html) and uses
+`docs/causeway.png` as the preview. Keep `builds/web/` out of Git.
 
 ### Windows (64-bit)
 
