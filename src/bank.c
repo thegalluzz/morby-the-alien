@@ -14,7 +14,9 @@ static const float duration[SOUND_COUNT] = {
     [TURBINE] = 4,       [WIND] = 4,         [EMBERS] = 4,         [KICK] = .4f,
     [SNARE] = .25f,      [HAT] = .15f,       [TOM] = .4f,          [BASS] = 1.28f,
     [KEYS] = 1.8f,       [STRINGS] = 3.1f,   [BRASS] = 1.6f,       [PLUCK] = 1.3f,
-    [GUITAR] = .97f,     [REED] = 1.72f
+    [GUITAR] = .97f,     [REED] = 1.72f,     [GRENADE_BLAST] = 1.26f,
+    [KNIFE] = .27f,      [SPIN] = .13f,      [DISCHARGE] = .36f,    [RAIL_SHOT] = .73f,
+    [SCATTER_SHOT] = .54f, [ARM_UP] = .53f
 };
 
 static float wave(float cycles) { return sinf(2 * PI * cycles); }
@@ -66,7 +68,28 @@ static float synth(Cue id, float t, float u, Noise *n)
                high * expf(-65 * fabsf(t - .029f));
     case THROW:
         return (mid + .54f * wave(470 * t - 580 * t * t)) * sinf(PI * u) +
-               2 * high * expf(-80 * t);
+               (2 * high + wave(2150 * t)) * expf(-80 * t) + high * expf(-78 * fabsf(t - .063f));
+    case GRENADE_BLAST:
+        return (1.25f * low + wave(44 * t + 3 * rise(t, 37))) * expf(-5.4f * t) +
+               (mid + high) * (expf(-19 * t) + .75f * expf(-30 * fabsf(t - .09f))) +
+               .8f * high * expf(-3.2f * t) * (noise > .88f);
+    case KNIFE:
+        return (wave(580 * t + 2130 * t * t) + 2 * high) * expf(-34 * fabsf(t - .057f)) +
+               (.5f * mid + wave(158 * t)) * expf(-23 * fabsf(t - .106f));
+    case SPIN:
+        return (wave(121 * t + 2.4f * rise(t, 80)) + .85f * mid + 1.1f * high) * expf(-41 * t);
+    case DISCHARGE:
+        p = 740 * t - 900 * t * t + .13f * wave(69 * t);
+        return (wave(p + .3f * mid) + wave(2.01f * p) + high) * expf(-12 * t);
+    case RAIL_SHOT:
+        return (low + 1.3f * mid + wave(85 * t + 12 * rise(t, 40))) * expf(-8 * t) +
+               .4f * wave(772 * t + 8 * rise(t, 9)) * expf(-4.5f * t);
+    case SCATTER_SHOT:
+        return (low + 1.6f * mid + high + wave(63 * t + 2 * rise(t, 76))) * expf(-11 * t) +
+               (mid + high) * expf(-55 * fabsf(t - .22f));
+    case ARM_UP:
+        return bell(t, 392) + bell(t - .064f, 523) + bell(t - .13f, 784) +
+               bell(t - .19f, 1047) + (mid + high) * expf(-57 * fabsf(t - .1f));
     case SHOT:
         // Capacitor snap, descending plasma pulse and a short bolt click.
         p = 122 * t + 5.2f * rise(t, 68);

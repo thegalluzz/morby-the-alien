@@ -138,6 +138,13 @@ typedef enum
     PLUCK,
     GUITAR,
     REED,
+    GRENADE_BLAST,
+    KNIFE,
+    SPIN,
+    DISCHARGE,
+    RAIL_SHOT,
+    SCATTER_SHOT,
+    ARM_UP,
     SOUND_COUNT
 } Cue;
 typedef struct

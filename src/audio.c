@@ -143,13 +143,15 @@ static void effect(Effect e)
         [FOOT] = .11f,       [BREAK] = .35f,       [BARK] = .31f,       [SERVO_DASH] = .28f,
         [RIFLE] = .35f,      [ZAP] = .26f,         [CANNON_FIRE] = .48f, [LOCK_ON] = .23f,
         [VENT] = .42f,       [WELD] = .23f,        [RELAY_DOWN] = .38f, [BOSS_CALL] = .32f,
-        [SONAR] = .24f,      [SHUTTER] = .28f,     [CHIRP] = .12f
+        [SONAR] = .24f,      [SHUTTER] = .28f,     [CHIRP] = .12f,       [GRENADE_BLAST] = .95f,
+        [KNIFE] = .53f,      [SPIN] = .34f,        [DISCHARGE] = .41f,   [RAIL_SHOT] = .59f,
+        [SCATTER_SHOT] = .63f, [ARM_UP] = .45f
     };
     static unsigned variation;
     variation = 1664525u * variation + 1013904223u;
     bool fixed = e.id == CHIME || e.id == BLIP || e.id == LOCK_ON || e.id == SONAR;
     float pitch = fixed ? 1 : .945f + (variation >> 24) * .00043f;
-    if (e.id == IMPACT || e.id == HURT || e.id == BOOM)
+    if (e.id == IMPACT || e.id == HURT || e.id == BOOM || e.id == GRENADE_BLAST)
         duck = .52f;
     voice(e.id, pitch, gain[e.id], e.pan, 0, false);
 }
