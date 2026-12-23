@@ -90,6 +90,10 @@ extern Mesh cast[MESH_COUNT];
 void loadCinema(void);
 void unloadCinema(void);
 void drawMovie(void);
+void loadScreen(void);
+void unloadScreen(void);
+void beginPicture(Color background);
+void endPicture(bool cinema, int top, int bottom);
 
 // rlgl is part of the bundled Raylib library. Mirrored meshes reverse winding.
 void rlDisableBackfaceCulling(void);
@@ -97,8 +101,10 @@ void rlEnableBackfaceCulling(void);
 #ifdef PLATFORM_WEB
 #define VERT "#version 100\n"
 #define FRAG "#version 100\nprecision highp float;\n"
+#define SAMPLE ""
 #else
 #define VERT "#version 330\n#define attribute in\n#define varying out\n"
 #define FRAG "#version 330\n#define varying in\nout vec4 pixel;\n#define gl_FragColor pixel\n"
+#define SAMPLE "#define texture2D texture\n"
 #endif
 #endif

@@ -272,10 +272,12 @@ static inline bool elevated(EnemyKind kind) { return flying(kind) || kind == LAS
 extern const char *gearNames[];
 Attack nextAttack(Enemy e);
 float grenadeRange(void);
+typedef enum { DISPLAY_ARCADE, DISPLAY_TV, DISPLAY_SHARP, DISPLAY_COUNT } DisplayMode;
 typedef struct
 {
     int volume;
     bool muted, screenShake, musicOff;
+    DisplayMode display;
 } Settings;
 extern Settings settings;
 extern bool touch;

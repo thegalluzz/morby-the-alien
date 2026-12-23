@@ -5,7 +5,7 @@
 
 Mesh cast[MESH_COUNT];
 static Texture2D scenery[STAGES], lock;
-static RenderTexture2D actors, canvas;
+static RenderTexture2D actors;
 static Material paint;
 static int origin, scale, rotation, effect, shadow;
 static float cam, bump;
@@ -92,7 +92,7 @@ void loadScene(void)
     loadCinema();
     lock = LoadTexture("assets/lock.png");
     actors = LoadRenderTexture(WIDTH, HEIGHT);
-    canvas = LoadRenderTexture(WIDTH, HEIGHT);
+    loadScreen();
     paint = LoadMaterialDefault();
     paint.shader = LoadShaderFromMemory(vertex, fragment);
     origin = GetShaderLocation(paint.shader, "origin");
@@ -112,7 +112,7 @@ void unloadScene(void)
     unloadCinema();
     UnloadTexture(lock);
     UnloadRenderTexture(actors);
-    UnloadRenderTexture(canvas);
+    unloadScreen();
 }
 static void model(ModelId id, float x, float y, float z, float sx, float sy, float angle, float wear,
                   float brightness, bool hit)
@@ -855,8 +855,7 @@ void drawScene(void)
     drawCast();
     endModels();
     EndTextureMode();
-    BeginTextureMode(canvas);
-    ClearBackground(INK);
+    beginPicture(INK);
     terrain();
     Rectangle src = {0, 0, WIDTH, -HEIGHT};
     // One-pixel silhouette around the transparent cast layer.
@@ -867,11 +866,5 @@ void drawScene(void)
     }
     DrawTextureRec(actors.texture, src, (Vector2){0}, WHITE);
     effects();
-    drawUI();
-    EndTextureMode();
-    BeginDrawing();
-    ClearBackground(BLACK);
-    DrawTexturePro(canvas.texture, src, (Rectangle){0, 0, GetScreenWidth(), GetScreenHeight()}, (Vector2){0},
-                   0, WHITE);
-    EndDrawing();
+    endPicture(false, 0, HEIGHT);
 }

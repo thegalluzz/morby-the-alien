@@ -22,6 +22,9 @@ static const Rectangle audioButton = {412, 6, 65, 22}, volumeBar = {288, 3, 190,
 static Mode volumeMode;
 static double volumeUntil;
 
+static const char *displayNames[DISPLAY_COUNT] = {"ARCADE", "CRT TV", "SHARP"};
+static const Rectangle displays[DISPLAY_COUNT] = {{188, 56, 64, 26}, {257, 56, 64, 26}, {326, 56, 64, 26}};
+static double displayUntil;
 static Rectangle music = {204, 145, 88, 27}, shake = {298, 145, 92, 27};
 static Rectangle back = {201, 202, 110, 27}, silent = {396, 6, 108, 22};
 static bool settingsOpen, dragging;
@@ -239,8 +242,21 @@ static bool handleVolume(bool *key)
 static void showSettings(bool open)
 {
     volumeUntil = 0;
+    displayUntil = 0;
     dragging = false;
     settingsOpen = open;
+    cue(BLIP);
+}
+
+static void selectDisplay(DisplayMode mode)
+{
+    settings.display = mode;
+#ifdef PLATFORM_WEB
+    // Let the browser interpolate the beam at fractional window scales.
+    EM_ASM({ Module.canvas.style.imageRendering = $0 ? 'pixelated' : 'auto'; }, mode == DISPLAY_SHARP);
+#endif
+    if (!settingsOpen)
+        displayUntil = GetTime() + 1.15;
     cue(BLIP);
 }
 
@@ -251,6 +267,9 @@ static void adjustSettings(const bool *key)
         showSettings(false);
         return;
     }
+    for (int i = 0; i < DISPLAY_COUNT; i++)
+        if (clicked(displays[i]))
+            selectDisplay(i);
     int step = volumeStep(key, optionsVolume.track) + key[KEY_RIGHT] - key[KEY_LEFT];
     adjustVolume(&optionsVolume, step, key[KEY_M]);
     if (clicked(music) || key[KEY_B])
@@ -324,6 +343,8 @@ void handleInput(Input *input)
     for (int k = GetKeyPressed(); k; k = GetKeyPressed())
         if (k > 0 && k < 512)
             key[k] = true;
+    if (key[KEY_F2])
+        selectDisplay((settings.display + 1) % DISPLAY_COUNT);
     if (settingsOpen)
     {
         blockClick = true;
@@ -590,8 +611,16 @@ static void volumeControl(void)
 static void settingsPanel(void)
 {
     DrawRectangle(0, 0, WIDTH, HEIGHT, Fade(INK, .42f));
-    panel(107, 47, 298, 194);
-    label("SETTINGS", 256, 60, 2, AMBER, true);
+    panel(107, 21, 298, 225);
+    label("SETTINGS", 256, 32, 2, AMBER, true);
+    label(touch ? "DISPLAY" : "DISPLAY F2", 122, 64, 1, CREAM, false);
+    for (int i = 0; i < DISPLAY_COUNT; i++)
+    {
+        Rectangle r = displays[i];
+        bool selected = settings.display == (DisplayMode)i;
+        plate(r, selected ? VERMILION : IRON);
+        label(displayNames[i], r.x + r.width / 2, r.y + 8, 1, !selected && highlighted(r) ? AMBER : CREAM, true);
+    }
     label("MASTER VOLUME", 132, 89, 1, CREAM, false);
     label(TextFormat("%d%%", settings.volume), 360, 89, 1, MINT, true);
     volumeSlider(&optionsVolume, 119);
@@ -929,4 +958,12 @@ void drawUI(void)
         break;
     }
     volumeControl();
+    if (GetTime() < displayUntil)
+    {
+        bool inPlay = mode == PLAY || mode == PRACTICE;
+        int y = inPlay ? 261 : 7;
+        int x = !inPlay && volumeOpen() ? 240 : 256;
+        panel(x - 37, y, 74, 20);
+        label(displayNames[settings.display], x, y + 6, 1, AMBER, true);
+    }
 }

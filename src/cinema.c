@@ -12,9 +12,8 @@ typedef enum
     CALDERA
 } Sky;
 static Texture2D skies, bloom, noise, horizon;
-static Shader grade, flame;
-static int ageLocation, apertureLocation;
-static RenderTexture2D film;
+static Shader flame;
+static int ageLocation;
 enum { PICTURE_TOP = 32, PICTURE_END = 244 };
 static Material hull, steel;
 static int basis, light, setBasis, power;
@@ -74,33 +73,6 @@ static const char *steelFragment =
          "c=mix(vec3(.05,.037,.06),rgb.g<.3?vec3(1.,.15,.07):vec3(1.,.76,.29),on);}"
          "if(rgb.b>.99)c=mix(vec3(.08,.27,.39),vec3(.55,1.,1.),power.z);"
          "gl_FragColor=vec4(c,1.);}";
-
-#ifdef PLATFORM_WEB
-#define SAMPLE ""
-#else
-#define SAMPLE "#define texture2D texture\n"
-#endif
-// Sample texel centers for the original pixel art. Inside the letterbox only,
-// mix in a coarser (~240p) raster, 2x2 Bayer dithering and faint scanlines.
-// Keep the native sample so thin wires and stars survive.
-static const char *finish =
-    FRAG SAMPLE "varying vec2 fragTexCoord;uniform sampler2D texture0;uniform vec4 aperture;"
-                "void main(){vec2 uv=fragTexCoord;vec2 p=uv-.5;"
-                "vec2 px=uv*aperture.xy;"
-                "vec3 c=texture2D(texture0,(floor(px)+.5)/aperture.xy).rgb;"
-                "float y=px.y-aperture.z;"
-                "if(y>=0.&&y<aperture.w){"
-                "vec2 pitch=aperture.xw/vec2(424.,176.);"
-                "vec2 cell=vec2(px.x,y)/pitch;"
-                "vec2 center=(floor(cell)+.5)*pitch+vec2(0.,aperture.z);"
-                "c=mix(c,texture2D(texture0,center/aperture.xy).rgb,.52);"
-                "vec2 q=mod(floor(cell),2.);"
-                "float d=(2.*abs(q.x-q.y)+q.y+.5)*.25;"
-                "c=mix(c,floor(c*31.+d)/31.,.4);"
-                "c*=1.036-.16*abs(fract(cell.y)-.5);}"
-                "float vignette=smoothstep(.12,.48,dot(p,p));"
-                "c*=1.-.33*vignette;"
-                "gl_FragColor=vec4(c,1.);}";
 
 // Advect a small tile of noise radially. The hot front cools into billowing smoke.
 static const char *fireball =
@@ -167,12 +139,8 @@ void loadCinema(void)
     UnloadImage(img);
     SetTextureFilter(noise, TEXTURE_FILTER_BILINEAR);
     SetTextureWrap(noise, TEXTURE_WRAP_REPEAT);
-    grade = LoadShaderFromMemory(NULL, finish);
-    apertureLocation = GetShaderLocation(grade, "aperture");
     flame = LoadShaderFromMemory(NULL, fireball);
     ageLocation = GetShaderLocation(flame, "age");
-    film = LoadRenderTexture(WIDTH, HEIGHT);
-    SetTextureFilter(film.texture, TEXTURE_FILTER_BILINEAR);
     horizon = nightSide();
     hull = LoadMaterialDefault();
     hull.shader = LoadShaderFromMemory(vertex, fragment);
@@ -190,9 +158,7 @@ void unloadCinema(void)
     UnloadTexture(bloom);
     UnloadTexture(noise);
     UnloadTexture(horizon);
-    UnloadShader(grade);
     UnloadShader(flame);
-    UnloadRenderTexture(film);
     UnloadMaterial(hull);
     UnloadMaterial(steel);
 }
@@ -1130,8 +1096,7 @@ void drawMovie(void)
 {
     clockTime = game.scene;
     camera(635);
-    BeginTextureMode(film);
-    ClearBackground(black);
+    beginPicture(black);
     BeginMode2D(frame);
     bool playing = !game.waitingForAudio && (game.mode == INTRO || game.mode == LAUNCH);
     bool preview = game.waitingForAudio && game.time >= .5f;
@@ -1199,18 +1164,7 @@ void drawMovie(void)
         wash(black, 1 - unit(clockTime * 2.7f) * unit((reel().length - clockTime) * 2.65f));
         subtitles();
     }
-    drawUI();
     EndMode2D();
-    EndTextureMode();
-    BeginDrawing();
-    ClearBackground(BLACK);
-    BeginShaderMode(grade);
-    // The film texture is upside down. A zero-height aperture bypasses the
-    // treatment on the title and results screens, which share this pass.
-    Vector4 aperture = {WIDTH, HEIGHT, HEIGHT - PICTURE_END, (playing || preview) ? PICTURE_END - PICTURE_TOP : 0};
-    SetShaderValue(grade, apertureLocation, &aperture, SHADER_UNIFORM_VEC4);
-    DrawTexturePro(film.texture, (Rectangle){0, 0, WIDTH, -HEIGHT},
-                   (Rectangle){0, 0, GetScreenWidth(), GetScreenHeight()}, (Vector2){0}, 0, WHITE);
-    EndShaderMode();
-    EndDrawing();
+    bool boxed = playing || preview;
+    endPicture(true, boxed ? PICTURE_TOP : 0, boxed ? PICTURE_END : HEIGHT);
 }
