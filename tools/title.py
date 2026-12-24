@@ -279,7 +279,7 @@ def grenade():
 def firearm(i):
     sprite = Image.new('RGBA', (34, 16))
     pen = ImageDraw.Draw(sprite)
-    color = ['#52e9e9', '#ffc742', '#6dd5ff', '#fff2c7', '#ff5635', '#efa543'][i]
+    color = ['#52e9e9', '#ffc742', '#6dd5ff', '#fff2c7', '#ff5635', '#efa543', '#ff8635', '#bfcd68'][i]
     pen.polygon([(1, 5), (10, 5), (10, 8), (2, 11)], '#bc8f54')
     pen.polygon([(7, 7), (15, 7), (10, 15), (6, 15)], '#635246')
     pen.rectangle((7, 4, 21, 10), '#666a6b')
@@ -296,7 +296,27 @@ def firearm(i):
         pen.rectangle((14, 10, 17, 13), '#95815c')
     for y in ([5, 7, 9] if i in (1, 5) else [5, 9] if i else [6, 7]):
         pen.line((20, y, 32, y), '#a8aeb6' if i != 2 else '#4cafff')
-    if i == 2:
+    if i == 6:
+        pen.rounded_rectangle((1, 2, 17, 7), 2, '#c5361d')
+        pen.line((3, 2, 15, 2), '#ffad53')
+        for x in (5, 13):
+            pen.rectangle((x, 2, x+1, 7), '#d5d9cb')
+        pen.arc((12, 5, 24, 14), 0, 180, '#dc7938', 2)
+        pen.polygon([(22, 6), (29, 3), (29, 11), (22, 9)], color)
+        pen.line((29, 3, 29, 11), '#ffc85f')
+        pen.polygon([(30, 7), (33, 5), (32, 9), (30, 9)], '#ff4b1b')
+    elif i == 7:
+        pen.rectangle((1, 4, 32, 10), '#788340')
+        pen.line((1, 4, 32, 4), color)
+        for x in (2, 22, 31):
+            pen.rectangle((x-1, 3, x+1, 11), '#abb5a2')
+            pen.point((x, 3), '#ffffdb')
+        pen.rectangle((8, 1, 15, 3), '#50545c')
+        pen.line((15, 1, 15, 2), '#53ffed')
+        pen.rectangle((26, 4, 28, 10), '#ff5131')
+        for x in (10, 15):
+            pen.line((x, 9, x+2, 6), '#ffbc47', 2)
+    elif i == 2:
         for x in range(22, 32, 4):
             pen.rectangle((x, 4, x+1, 10), '#62ffff')
     else:
@@ -306,7 +326,7 @@ def firearm(i):
     return sprite
 
 
-sheet = Image.new('RGBA', (256, 165))
+sheet = Image.new('RGBA', (320, 165))
 sheet.paste(logo, (0, 0))
 sheet.paste(swipe(), (0, 96))
 sheet.paste(tracer(), (0, 132))
@@ -319,7 +339,7 @@ for i, ramp in enumerate(['0b0c12 202022 3a3b32 716c57 b49f72 534938',
 sheet.paste(fader(11), (211, 132))
 sheet.paste(fader(17), (218, 132))
 sheet.paste(grenade(), (0, 149))
-for i in range(6):
+for i in range(8):
     sheet.paste(firearm(i), (20+i*34, 149))
 pen = ImageDraw.Draw(sheet)
 for i, row in enumerate(['  ####        ####  ', ' ######      ###### ',
@@ -329,5 +349,5 @@ for i, row in enumerate(['  ####        ####  ', ' ######      ###### ',
                          '  ####        ####  ']):
     for j, pixel in enumerate(row):
         if pixel == '#':
-            pen.point((224+j, 152+i), '#b8fff6' if i < 5 else '#5ecfbb')
+            pen.point((292+j, 152+i), '#b8fff6' if i < 5 else '#5ecfbb')
 sheet.save(ASSETS/'title.png', optimize=True)

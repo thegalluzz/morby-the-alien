@@ -182,4 +182,81 @@ for x in [-9, 9]:
 for w, h in [(11, 4), (4, 11)]:
     box('Cross', 0, 0, 8, w, h, 2, mint)
 
+section('Flamethrower', 708)
+grip(oxide)
+box('Pressure tank', 6, 4, 6, 23, 8, 10, red, 3, .7)
+for x in [0, 12]:
+    box('Tank band', x, 4, 7, 3, 9, 12, zinc, 1)
+plate('Feed hose', [(7,-2), (11,-10), (22,-10), (26,-2), (23,-2), (20,-7), (13,-7), (10,-2)], 5, 3, copper)
+box('Pipe', 22, 0, 3, 19, 5, 6, steel)
+plate('Heat shield', [(22,3), (30,6), (30,-6), (22,-3)], 5, 9, gold, .6)
+for x in (24, 27):
+    box('Slots', x, 0, 6, 1.5, 5, 2, oxide)
+box('Burner', 31, 0, 6, 3, 12, 12, iron, 1)
+box('Pilot light', 33, -2, 4, 3, 4, 5, fire)
+
+section('Rocket launcher', 770)
+grip(olive)
+plate('Backblast cone', [(-13,7), (-5,4), (-5,-4), (-13,-7)], 5, 12, iron, 1)
+box('Launch tube', 11, 1, 5, 41, 12, 12, olive, 3, 1)
+box('Upper rail', 12, 6, 6, 35, 2, 3, khaki)
+box('Sight', 7, 9, 3, 12, 5, 6, black, 1)
+box('Lock indicator', 12, 9, 4, 3, 3, 4, mint)
+for x in (-7, 21, 33):
+    box('Reinforcing ring', x, 1, 7, 4, 15, 15, zinc if x == 21 else steel, 1)
+box('Arming strip', 28, 1, 6, 4, 12, 11, red)
+caution(5, 0, 7, 2)
+
+section('Combat knife', 825)
+box('Wrap', -1, 0, 2, 9, 4, 4, black, 1)
+box('Guard', 3, 0, 3, 2, 9, 5, copper)
+plate('Blade', [(4,3), (20,3), (14,-2), (4,-2)], 2, 2, zinc)
+plate('Honed edge', [(4,0), (14,0), (20,3), (14,-2), (4,-2)], 3, 1, mint)
+
+# Enemy torsos share the articulated shin and weapon mounts of the infantry.
+def helmet(shell, visor):
+    box('Gorget', 0, 29, 6, 18, 8, 14, black, 2)
+    plate('Helmet', [(-9,33), (-8,42), (-3,46), (6,45), (11,40), (7,32)], 7, 15, shell, 1)
+    plate('Brow', [(-3,40), (12,41), (9,37), (-2,36)], 9, 4, black)
+    box('Optics', 5, 38, 10, 9, 2, 3, visor)
+    box('Rebreather', 6, 33, 8, 8, 6, 11, steel, 2)
+    disc('Valve', 7, 33, 9, 3, 3, zinc, 6)
+
+
+section('Jetpack raider', 868)
+box('Flight suit', 1, 22, 5, 15, 19, 12, iron, 3)
+plate('Ballistic vest', [(-7,28), (10,30), (8,18), (2,15), (-6,20)], 7, 13, cold, .8)
+helmet(bone, glow)
+plate('Fin', [(-19,22), (-22,49), (-13,42), (-7,29)], 1, 5, red, .8)
+box('Turbine', -12, 25, 8, 12, 25, 18, steel, 4, 1)
+box('Intake', -12, 32, 9, 11, 8, 6, cold, 2)
+for y in [29, 32, 35]:
+    box('Vane', -12, y, 10, 8, 1, 2, mint)
+plate('Exhaust', [(-16,17), (-9,17), (-6,10), (-19,10)], 9, 18, black)
+box('Thruster', -12, 10, 10, 12, 3, 17, glow)
+disc('Pauldron', 0, 25, 10, 6, 7, bone, 8)
+disc('Insignia', 0, 25, 11, 3, 2, red, 6)
+
+section('Demolition trooper', 922)
+box('Blast suit', 0, 22, 7, 22, 23, 17, oxide, 4, 1)
+helmet(gold, fire)
+box('Brim', 1, 41, 9, 24, 4, 17, gold, 1)
+box('Flak collar', -4, 31, 10, 17, 7, 19, steel, 2)
+box('Charge rack', -12, 22, 4, 14, 26, 13, black, 3)
+for y in (16, 27):
+    disc('Charge', -14, y, 8, 6, 9, red, 8)
+    disc('Hub', -14, y, 9, 3, 4, gold, 6)
+disc('Shield', -1, 24, 12, 8, 5, gold, 8)
+caution(0, 24, 13, 1)
+box('Roller chute', 10, 12, 10, 15, 13, 16, steel, 3)
+disc('Drum', 11, 12, 11, 5, 3, black)
+disc('Fuse', 11, 12, 12, 3, 3, fire)
+
+section('Rolling charge', 966)
+disc('Tire', 0, 0, 4, 9, 8, black)
+disc('Case', 0, 0, 5, 7, 5, red, 8)
+for x in (-5, 5):
+    box('Clamp', x, 0, 6, 2, 8, 2, zinc)
+disc('Detonator', 0, 0, 7, 3, 4, fire, 8)
+
 save('Arsenal')

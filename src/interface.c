@@ -765,7 +765,7 @@ static void equipmentBar(void)
     if (game.gear)
         label(TextFormat("%03d", game.ammo), 48, 29, 1, game.ammo < 6 ? ORANGE : AMBER, false);
     else
-        DrawTextureRec(title, (Rectangle){224, 149, 20, 16}, (Vector2){48, 25}, WHITE);
+        DrawTextureRec(title, (Rectangle){292, 149, 20, 16}, (Vector2){48, 25}, WHITE);
     if (game.plating)
         DrawRectangle(84, 18, game.plating * 23, 2, MINT);
     if (!touch)

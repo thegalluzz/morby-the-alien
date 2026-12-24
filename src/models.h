@@ -83,6 +83,12 @@ typedef enum
     WINCH,
     PERCH,
     FIELD_KIT,
+    BURNER,
+    ROCKET_TUBE,
+    BLADE,
+    JET_SUIT,
+    BLAST_SUIT,
+    CHARGE_WHEEL,
     MESH_COUNT
 } ModelId;
 
