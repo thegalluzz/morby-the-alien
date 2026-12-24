@@ -6,6 +6,10 @@
 #define PATROL(x) {x, GUARD}, {x + 61, GUARD}, {x + 128, GUARD}
 #define DETAIL(x) {x, MARINE}, {x + 56, MARINE}, {x + 109, MARINE}
 #define RAPPEL(x) {x, MARINE, 0, 226}, {x + 54, MARINE, 0, 250}, {x + 108, MARINE, 0, 274}
+#define LOW(x) {x, MARINE, .tactic = LOW_BURST}
+#define STRAFER(x) {x, DRONE, .tactic = STRAFE}
+#define TWIN(x) {x, MORTAR, .tactic = TWIN_MORTAR}
+#define FLANK(x) {x, MARINE, .drop = FLOOR_Y, .tactic = REAR_DROP}
 
 static const Spawn forest[] = {
     {345, GUARD}, {570, GUARD}, {677, GUARD}, {860, GUARD},
@@ -20,97 +24,97 @@ static const Spawn forest[] = {
     {4680, ROLLER}, {4890, GUARD}, {5140, SNAPPER},
     {5530, DRONE}, {5830, DRONE},
     {6150, GUARD}, {6320, SNAPPER}, {6510, DRONE},
-    {6760, GUARD}, {6880, GUARD},
+    {6860, JETPACK},
 
     // The Vulcan arrives at the aqueduct, just ahead of the reinforcements.
     PATROL(7430), RAPPEL(7680), PATROL(7980), {8320, MORTAR},
     FORT(8730), {9170, DRONE, 2},
     {9480, SNAPPER}, {9580, SNAPPER}, {9780, GUARD},
-    {10180, RIFLEMAN}, {10420, GUARD}, {10510, MORTAR},
-    {10930, ROLLER}, {11130, DRONE},
+    {10180, RIFLEMAN}, {10420, GUARD}, {10510, SAPPER},
+    LOW(10960), {11130, DRONE},
     RAPPEL(11470), {11790, RIFLEMAN}, {11910, SNAPPER},
     FORT(12280), {12510, MORTAR},
-    PATROL(12750), {13030, SNAPPER}, {13140, MORTAR},
+    PATROL(12750), STRAFER(12960), {13030, SNAPPER}, TWIN(13140),
     {13750, WARDEN, 3}
 };
 
 static const Spawn station[] = {
     {353, MARINE}, {491, CRAWLER}, {702, MARINE},
     {1150, LASER}, {1460, CRAWLER},
-    DETAIL(1780), {1980, DRONE},
+    DETAIL(1780), STRAFER(1980),
     FORT(2340), {2480, RELAY},
-    {2790, LASER}, {3060, MARINE}, {3160, CRAWLER},
+    {2790, LASER}, {3060, SAPPER}, {3160, CRAWLER},
     RAPPEL(3510), {3820, RIFLEMAN}, {4020, CRAWLER},
     {4380, LASER}, {4530, DRONE}, {4680, LASER},
-    {5020, ROLLER}, {5210, MARINE}, {5360, MARINE},
+    {5020, ROLLER}, {5210, MARINE}, LOW(5360),
 
     // Tight groups give the Arc Emitter a path through an entire squad.
     DETAIL(5990), {6125, DRONE}, DETAIL(6310),
     {6610, CRAWLER}, {6700, CRAWLER}, {6790, DRONE},
     {7210, ROLLER}, {7480, LASER}, {7620, MARINE},
-    {7930, RIFLEMAN}, {8170, DRONE}, {8280, MARINE},
+    {7930, RIFLEMAN}, {8170, JETPACK}, {8280, MARINE},
     FORT(8710), {8910, LASER}, {9020, RELAY},
-    {9370, MARINE}, {9500, CRAWLER}, {9600, CRAWLER},
+    FLANK(9290), {9370, MARINE}, {9500, CRAWLER}, {9600, CRAWLER},
     {9910, LASER}, {10090, LASER}, {10270, MARINE},
-    RAPPEL(10650), {10850, DRONE}, DETAIL(11060),
-    {11420, ROLLER}, {11630, MARINE}, {11790, CRAWLER},
+    RAPPEL(10650), STRAFER(10850), DETAIL(11060),
+    {11420, ROLLER}, LOW(11630), {11790, CRAWLER},
     FORT(12170), {12440, DRONE}, {12550, CRAWLER},
     {12920, LASER}, RAPPEL(13080), {13370, RIFLEMAN},
-    {13770, CRAWLER}, {13920, MARINE}, {14070, LASER},
+    {13770, CRAWLER}, {13920, SAPPER}, {14070, LASER},
     {14700, JAILOR}
 };
 
 static const Spawn market[] = {
     {474, BURROWER}, {650, GUARD}, {810, BURROWER},
-    {1140, LOOKOUT}, {1440, BURROWER}, {1590, MORTAR},
+    {1140, LOOKOUT}, {1440, BURROWER}, TWIN(1590),
     {1920, RIFLEMAN}, {2160, GUARD}, {2300, BURROWER},
-    {2640, LOOKOUT}, PATROL(2880), {3120, MORTAR},
-    {3490, BURROWER}, {3640, RIFLEMAN}, {3800, LOOKOUT},
+    {2640, LOOKOUT}, {2880, GUARD}, LOW(2950), {3070, SAPPER},
+    {3490, BURROWER}, {3640, RIFLEMAN}, STRAFER(3800),
 
     // Line up the bunkers and their gun crews for a single piercing shot.
     FORT(4460), {4620, MORTAR}, PATROL(4860),
-    FORT(5230), {5600, LOOKOUT}, {5730, SNAPPER},
+    FORT(5230), {5600, LOOKOUT}, {5730, SNAPPER}, LOW(5820),
     {6100, ROLLER}, {6340, BURROWER}, {6470, BURROWER},
-    {6830, MORTAR}, {6940, RIFLEMAN}, {7160, DRONE},
+    TWIN(6830), {6940, RIFLEMAN}, {7160, JETPACK},
     {7590, LOOKOUT}, {7710, MORTAR}, {7910, BURROWER},
-    RAPPEL(8330), {8520, RIFLEMAN}, {8720, LOOKOUT},
-    {9100, BURROWER}, {9210, BURROWER}, {9370, MORTAR},
+    FLANK(8160), RAPPEL(8330), {8520, RIFLEMAN}, {8720, LOOKOUT},
+    {9100, BURROWER}, {9210, BURROWER}, TWIN(9370),
 
     // Steal the rig under the crane and punch through the scrapyard convoy.
     PATROL(9830), FORT(10090), {10260, MORTAR}, DETAIL(10470),
-    {10760, ROLLER}, {10880, GUARD}, {11020, MORTAR}, PATROL(11240),
-    {11610, BURROWER}, {11780, LOOKOUT}, {11980, RIFLEMAN},
-    {12320, ROLLER}, {12510, LOOKOUT}, {12690, SNAPPER},
-    RAPPEL(13060), {13360, MORTAR}, {13470, GUARD},
+    {10760, ROLLER}, {10880, SAPPER}, TWIN(11020), PATROL(11240),
+    {11610, BURROWER}, {11780, JETPACK}, {11980, RIFLEMAN},
+    {12320, ROLLER}, STRAFER(12430), {12510, LOOKOUT}, {12690, SNAPPER},
+    RAPPEL(13060), TWIN(13360), LOW(13470),
     FORT(13950), {14080, MORTAR}, {14380, BURROWER},
-    {14680, LOOKOUT}, {14830, MORTAR}, {14960, SNAPPER},
+    {14680, LOOKOUT}, TWIN(14830), {14960, SNAPPER},
     {15600, KING}
 };
 
 static const Spawn fortress[] = {
     {360, IMMORTAL}, {565, WASP}, {759, MARINE},
-    {1310, IMMORTAL}, {1460, WASP}, {1650, CRAWLER},
-    {2150, LASER}, {2330, MARINE}, {2460, ROLLER},
+    {1310, IMMORTAL}, {1460, JETPACK}, {1650, CRAWLER},
+    {2150, LASER}, LOW(2330), {2460, ROLLER},
     {2880, WASP}, {3030, IMMORTAL}, {3230, LOOKOUT},
     RAPPEL(3650), {3810, RIFLEMAN}, {4100, CRAWLER},
 
     // A close-range rush at the first scatter cannon, then mixed squads.
     {4570, BURROWER}, {4675, BURROWER}, {4760, CRAWLER},
-    DETAIL(5000), {5290, IMMORTAL}, {5410, WASP},
+    DETAIL(5000), {5290, IMMORTAL}, STRAFER(5410),
     FORT(5830), {6010, LOOKOUT},
-    {6460, LASER}, {6660, IMMORTAL}, {6810, MARINE},
+    {6460, LASER}, {6660, IMMORTAL}, {6810, SAPPER},
     DETAIL(7240), {7370, WASP}, {7670, ROLLER},
-    {8020, DRONE}, {8170, RIFLEMAN}, {8410, CRAWLER},
-    FORT(8880), {9050, MORTAR}, {9230, WASP},
+    {8020, JETPACK}, {8170, RIFLEMAN}, {8410, CRAWLER},
+    FORT(8880), TWIN(9050), {9230, WASP},
     {9620, LOOKOUT}, {9780, BURROWER}, {9930, LASER},
-    DETAIL(10310), {10510, ROLLER}, {10670, WASP},
-    {11110, RIFLEMAN}, {11270, IMMORTAL}, {11550, MORTAR},
+    FLANK(10240), DETAIL(10310), {10510, ROLLER}, {10670, WASP},
+    {11110, RIFLEMAN}, {11270, IMMORTAL}, TWIN(11550),
     {11880, SNAPPER}, {11980, BURROWER}, {12130, WASP},
     FORT(12500), {12690, LASER}, {12900, IMMORTAL},
-    RAPPEL(13250), {13430, DRONE}, {13540, CRAWLER},
+    RAPPEL(13250), STRAFER(13430), {13540, CRAWLER},
     {13910, LASER}, {14020, RIFLEMAN}, {14170, ROLLER},
-    FORT(14610), {14770, MORTAR}, {14990, WASP},
-    {15320, MARINE}, {15470, WASP}, {15640, IMMORTAL},
+    FORT(14610), TWIN(14770), {14990, WASP},
+    {15320, SAPPER}, {15470, JETPACK}, {15640, IMMORTAL},
     {16220, OVERLORD}
 };
 
@@ -120,17 +124,17 @@ const Mission missions[STAGES] = {
                    "REPAIR YOUR SHIP BEFORE THE GATE CLOSES", "SHIP", 255, 13920, 160,
                    {{258}, {735}, {1570, KIT}, {2660}, {3420, KIT}, {3920, KIT}, {4460},
                     {5360, KIT}, {6030}, {7200, VULCAN}, {8510, KIT}, {9350, FLAMER}, {9980, KIT},
-                    {10640}, {10900}, {12020, VULCAN}, {12590, KIT}, {13380, KIT}}, WAVE(forest)},
+                    {10640}, {10900}, {12020, VULCAN}, {12590}, {13380, KIT}}, WAVE(forest)},
     [STARBASE] = {"STARBASE", "THE JAILOR", "DESTROY BOTH COOLANT RELAYS",
                   "ESCAPE TO THE POD BEFORE MELTDOWN", "POD", 270, 15450, 165,
                   {{240}, {870, KIT}, {1560, VULCAN}, {2150, KIT}, {2630}, {3310, KIT}, {4190, KIT},
-                   {4860, KIT}, {5680, ARC_GUN}, {6390, KIT}, {6950, KIT}, {7780}, {8470, KIT}, {9210, ARC_GUN},
+                   {4860, KIT}, {5680, ARC_GUN}, {6390, KIT}, {6950}, {7780}, {8470, KIT}, {9210, ARC_GUN},
                    {9750, KIT}, {10350, LAUNCHER}, {11250}, {11960, KIT}, {12700, ARC_GUN}, {13610, KIT},
                    {14320, KIT}}, WAVE(station)},
     [BONEYARD] = {"THE BONEYARD", "SCRAP KING", "TAKE THE SCRAP KING'S FLIGHT LOG",
                   "STEAL A FREIGHTER AND FOLLOW THE COORDINATES", "SHIP", 285, 15790, 182,
                   {{251}, {892, KIT}, {1650}, {2420, KIT}, {3250, VULCAN}, {4130, RAIL}, {5080},
-                   {5420, KIT}, {5900}, {6620, KIT}, {7280, ARC_GUN}, {8060, KIT}, {8860},
+                   {5420}, {5900}, {6620, KIT}, {7280, ARC_GUN}, {8060, KIT}, {8860},
                    {9560, KIT}, {9640, RIG}, {11510, KIT}, {12100, KIT}, {12880, ARC_GUN},
                    {13570, KIT}, {13700, RAIL}, {14550}, {15210, KIT}}, WAVE(market)},
     [INFERNO] = {"INFERNO", "OVERLORD VARK", "BRING DOWN OVERLORD VARK",
@@ -187,10 +191,16 @@ static Hint opportunity(void)
     {
         Enemy e = game.foes[i];
         float d = e.x - p.x;
-        if (e.hp <= 0 || d < 0 || d > 300)
+        if (e.hp <= 0 || d < 0 || d > 330)
             continue;
         if (game.stage == FLOODGATE)
         {
+            if (e.type == JETPACK && !p.duck)
+                return DIVE_HINT;
+            if (e.type == SAPPER && !p.duck)
+                return CHARGE_HINT;
+            if (e.tactic == LOW_BURST && !p.y)
+                return LOW_HINT;
             if (e.type == NEST && p.throwing <= 0 && !p.duck)
                 return GRENADE_HINT;
             if (e.type == ROLLER && !p.y && !p.duck && p.walk && e.fire < .21f && d < 254)

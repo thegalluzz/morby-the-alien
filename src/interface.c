@@ -709,9 +709,12 @@ static int promptPad(void)
     switch (game.hint)
     {
     case RUN_HINT: return 1;
+    case DIVE_HINT:
+    case CHARGE_HINT:
     case DUCK_HINT: return 2;
     case GRENADE_HINT: return game.bombs ? 3 : 2;
     case JUMP_HINT:
+    case LOW_HINT:
     case VENT_HINT: return 4;
     case FIRE_HINT:
     case AIM_HINT:
@@ -737,6 +740,9 @@ static void fieldPrompt(void)
     case JUMP_HINT: key = touch ? "JUMP" : "SPACE"; action = "CLEAR THE SHOCKWAVE"; break;
     case AIM_HINT: key = touch ? "DRAG FIRE UP" : "W + J / AIM"; action = "HIT THE DRONE"; break;
     case DUCK_HINT: key = touch ? "DUCK" : "S"; action = "DUCK UNDER THE BEAM"; break;
+    case DIVE_HINT: key = touch ? "DUCK" : "S"; action = "DUCK UNDER THE RAIDER"; break;
+    case CHARGE_HINT: key = touch ? "DUCK + FIRE" : "S + J"; action = "SHOOT THE CHARGE"; break;
+    case LOW_HINT: key = touch ? "JUMP" : "SPACE"; action = "JUMP THE LOW BURST"; break;
     case LASER_HINT: key = touch ? "DRAG FIRE UP" : "AIM HIGH"; action = "BREAK THE EMITTER"; break;
     case SCOPE_HINT: key = touch ? "DRAG FIRE UP" : "AIM HIGH"; action = "SNIPER ON THE PERCH"; break;
     case VENT_HINT: key = touch ? "JUMP" : "SPACE"; action = "JUMP THE FIRE VENTS"; break;

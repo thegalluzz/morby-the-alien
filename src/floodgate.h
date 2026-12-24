@@ -56,6 +56,8 @@ typedef enum
     ROLLER,
     LASER,
     LOOKOUT,
+    JETPACK,
+    SAPPER,
     WARDEN,
     JAILOR,
     KING,
@@ -81,17 +83,22 @@ typedef struct
 typedef enum
 {
     NO_HINT, RUN_HINT, FIRE_HINT, GRENADE_HINT, JUMP_HINT, AIM_HINT, DUCK_HINT,
-    LASER_HINT, SCOPE_HINT, VENT_HINT, CORE_HINT
+    LASER_HINT, SCOPE_HINT, VENT_HINT, CORE_HINT, DIVE_HINT, CHARGE_HINT, LOW_HINT
 } Hint;
 typedef enum
 {
     STOMP, BARRAGE, SIGHT, RUSH, ARTILLERY, CROSS_FIRE, ORBITAL
 } Attack;
+typedef enum
+{
+    REGULAR, LOW_BURST, STRAFE, TWIN_MORTAR, REAR_DROP
+} Tactic;
 typedef struct
 {
     int x;
     EnemyKind type;
     int part, drop;
+    Tactic tactic;
 } Spawn;
 typedef struct
 {
@@ -120,6 +127,7 @@ typedef enum
     SEEKER,
     SHOCK,
     BEAM,
+    CHARGE,
     COLUMN
 } ShotKind;
 typedef enum
@@ -199,6 +207,7 @@ typedef struct
 typedef struct
 {
     EnemyKind type;
+    Tactic tactic;
     float home, x, y, fire, flash, recoil, fall, open, rush;
     int hp, dir, part, cycle, phase;
     bool walk;
@@ -267,17 +276,22 @@ typedef struct
 extern Game game;
 static inline const Mission *mission(void) { return &missions[game.stage]; }
 static inline Enemy *boss(void) { return &game.foes[mission()->count - 1]; }
-static inline bool flying(EnemyKind kind) { return kind == DRONE || kind == WASP; }
+static inline bool flying(EnemyKind kind) { return kind == DRONE || kind == WASP || kind == JETPACK; }
 static inline bool beast(EnemyKind kind) { return kind == SNAPPER || kind == BURROWER; }
 static inline bool infantry(EnemyKind kind)
 {
     return kind == GUARD || kind == MARINE || kind == RIFLEMAN || kind == IMMORTAL ||
-           kind == CREW || kind == LOOKOUT;
+           kind == CREW || kind == LOOKOUT || kind == SAPPER;
+}
+static inline bool kneeling(Enemy e)
+{
+    return (e.tactic == LOW_BURST && e.fire < 1.05f) ||
+           (e.type == SAPPER && (e.fire < .8f || e.recoil > 0));
 }
 static inline bool buried(Enemy e) { return e.type == BURROWER && e.fire > .4f; }
 static inline bool hostile(ShotKind kind)
 {
-    return kind == HOT || kind == SHELL || kind == SHOCK || kind == BEAM || kind == COLUMN;
+    return kind == HOT || kind == SHELL || kind == SHOCK || kind == BEAM || kind == COLUMN || kind == CHARGE;
 }
 static inline bool elevated(EnemyKind kind) { return flying(kind) || kind == LASER || kind == LOOKOUT; }
 extern const char *gearNames[];

@@ -197,6 +197,37 @@ static void checkGear(void)
     assert(game.hero.aim < -1);
 }
 
+static void checkSpecialists(void)
+{
+    for (int duck = 0; duck < 2; duck++)
+    {
+        startStage(FLOODGATE, 0);
+        game.foes[0] = (Enemy){.type = JETPACK, .x = 295, .home = 295, .y = 100, .fire = .8f, .hp = 4};
+        for (int i = 0; i < 205; i++)
+            tick((Input){.duck = duck}, step);
+        assert(game.foes[0].x < game.hero.x && game.foes[0].dir == -1);
+        assert(game.hero.hp == (duck ? ARMOR : ARMOR - 1));
+    }
+
+    startStage(FLOODGATE, 0);
+    game.foes[0] = (Enemy){.type = SAPPER, .x = 308, .home = 308, .hp = 5, .fire = .64f};
+    for (int i = 0; i < 85; i++)
+        tick((Input){0}, step);
+    assert(liveShots(CHARGE) == 1 && game.foes[0].hp == 5);
+    assert(shoot(272, 15, 453, 0, PULSE));
+    projectiles(step);
+    assert(!liveShots(CHARGE) && game.foes[0].hp == 1 && game.hero.hp == ARMOR);
+    assert(shoot(game.hero.x, 9, -174, 0, CHARGE));
+    tick((Input){.duck = true}, step);
+    assert(game.hero.hp == ARMOR - 1 && !liveShots(CHARGE));
+
+    startStage(FLOODGATE, 0);
+    game.foes[0] = (Enemy){.type = MARINE, .tactic = LOW_BURST, .x = 300, .hp = 4, .fire = .15f};
+    for (int i = 0; i < 130; i++)
+        tick((Input){.duck = true}, step);
+    assert(game.foes[0].cycle == 2 && game.hero.hp == ARMOR - 1);
+}
+
 static void checkHeavyWeapons(void)
 {
     startStage(FLOODGATE, 0);
@@ -254,7 +285,7 @@ static Input fight(bool grenades)
         float d = e.x - p.x;
         if (e.hp > 0 && beast(e.type) && !buried(e) && d >= -120 && d < 0)
             behind = true;
-        if (e.hp <= 0 || d < 0 || d > 320)
+        if (e.hp <= 0 || d < 0 || d > 320 || center(e) > FLOOR_Y)
             continue;
         if (e.type == NEST && d < 266)
         {
@@ -453,6 +484,7 @@ int main(void)
     checkEncounter();
     checkCloseCombat();
     checkGear();
+    checkSpecialists();
     checkHeavyWeapons();
     checkArenaRetry();
     for (int i = 0; i < STAGES; i++)

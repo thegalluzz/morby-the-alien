@@ -140,10 +140,10 @@ static void aim(Input in)
     {
         Enemy *e = &game.foes[i];
         float d = (e->x - p->x) * p->dir;
-        if (e->hp <= 0 || buried(*e) || d <= 0 || d >= nearest)
+        if (e->hp <= 0 || buried(*e) || center(*e) > FLOOR_Y || d <= 0 || d >= nearest)
             continue;
         float angle = atan2f(center(*e) - y, fmaxf(1, d - 7));
-        if (p->aim == 0 && (elevated(e->type) || e->type == NEST || e->type == ROLLER || p->duck))
+        if (p->aim == 0 && (elevated(e->type) || e->type == NEST || e->type == ROLLER || kneeling(*e) || p->duck))
             continue;
         bool high = elevated(e->type) || (e->type == MARINE && e->y > 0) ||
                     (e->type == OVERLORD && e->phase == 1);
@@ -310,8 +310,8 @@ void armPilot(Input in, float dt)
 static void detonate(Shot *s, Enemy *direct)
 {
     bool grenade = s->kind == BOMB || s->kind == ROLL_BOMB;
-    float radius = grenade ? 108 : s->kind == ROCKET ? 63 : 36;
-    int damage = grenade ? 10 : s->kind == ROCKET ? 6 : 3;
+    float radius = grenade ? 108 : s->kind == CHARGE ? 78 : s->kind == ROCKET ? 63 : 36;
+    int damage = grenade ? 10 : s->kind == CHARGE ? 4 : s->kind == ROCKET ? 6 : 3;
     int bossDamage = grenade ? 7 : s->kind == ROCKET ? 5 : 2;
     s->live = false;
     for (int j = 0; j < mission()->count; j++)
@@ -432,7 +432,8 @@ static void friendlyShot(Shot *s, float dt)
             continue;
         bool big = e->type >= WARDEN && e->type != OVERLORD;
         float w = big ? 45 : beast(e->type) || e->type == NEST ? 22 : 14;
-        float h = big ? 32 : e->type == ROLLER ? 10 : flying(e->type) || e->type == LASER || beast(e->type) ? 14 : 24;
+        float h = big ? 32 : kneeling(*e) ? 11 : e->type == ROLLER ? 10 :
+                  flying(e->type) || e->type == LASER || beast(e->type) ? 14 : 24;
         if (!overlap(s, e->x, center(*e), w, h + (flame ? 6 : 0)))
             continue;
         if (explosive)
@@ -463,6 +464,29 @@ static void friendlyShot(Shot *s, float dt)
     }
 }
 
+static void rollingCharge(Shot *charge, Pilot p)
+{
+    // A low shot can turn a charge against the squad that launched it.
+    for (int i = 0; i < SHOTS; i++)
+    {
+        Shot *s = &game.shots[i];
+        if (!s->live || hostile(s->kind) || !overlap(s, charge->x, charge->y, 12, 10))
+            continue;
+        if (s->kind == BOMB || s->kind == ROLL_BOMB || s->kind == ROCKET || s->kind == SEEKER)
+            detonate(s, NULL);
+        else
+            s->live = false;
+        detonate(charge, NULL);
+        return;
+    }
+    if (fabsf(charge->x - p.x) < 17 && p.y < 18)
+    {
+        hurt();
+        charge->live = false;
+        blast(charge->x, 9, false);
+    }
+}
+
 void projectiles(float dt)
 {
     Pilot p = game.hero;
@@ -478,6 +502,8 @@ void projectiles(float dt)
         s->y += s->vy * dt;
         if (!hostile(s->kind))
             friendlyShot(s, dt);
+        else if (s->kind == CHARGE)
+            rollingCharge(s, p);
         else if (s->kind == COLUMN)
         {
             if (s->age >= 1 && s->age - dt < 1)

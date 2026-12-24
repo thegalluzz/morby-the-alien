@@ -206,6 +206,8 @@ static void morby(Pilot p, bool repairing)
 }
 static ModelId uniform(EnemyKind kind)
 {
+    if (kind == SAPPER)
+        return BLAST_SUIT;
     return kind == MARINE ? TROOPER : kind == RIFLEMAN || kind == LOOKOUT ? SNIPER : kind == IMMORTAL ? ELITE : RAIDER;
 }
 
@@ -233,6 +235,17 @@ static void enemy(Enemy e)
         model(MINE, x, e.y, 0, 1, 1, 0, .36f, e.fire < .6f ? 1.55f : e.fire > 1 ? .78f : 1.18f, hit);
     else if (e.type == LASER)
         model(WINCH, x, e.y, 0, 1, 1, 0, .38f, e.fire < .72f ? 1.38f : 1, hit);
+    else if (e.type == JETPACK)
+    {
+        bool diving = e.fire <= 0;
+        float bank = diving ? -.55f : -.09f;
+        model(JET_SUIT, x - e.dir * (diving ? 11 : 2), e.y - (diving ? 18 : 20), 0,
+              e.dir * .82f, .82f, bank, .3f, 1.25f, hit);
+        for (int s = -1; s <= 1; s += 2)
+            model(SHIN, x + e.dir * (s * 4 - 7), e.y - 7, s * 4, e.dir * .76f, .72f,
+                  bank - .44f + s * .32f, .22f, 1.1f, hit);
+        model(BOLT, x, e.y - 2, 14, e.dir * .85f, .8f, diving ? 0 : -.36f, .24f, 1.25f, hit);
+    }
     else if (flying(e.type))
         model(e.type == WASP ? HORNET : FLIER, x, e.y + sinf(t * 3) * 3, 0, 1, 1, sinf(t * 4) * .15f, .42f,
               1.13f, hit);
@@ -303,12 +316,17 @@ static void enemy(Enemy e)
     else
     {
         float pace = e.walk ? sinf(t * 16) : 0, bounce = e.y + (e.walk ? fabsf(pace) * 2 : sinf(t * 4) * .68f);
+        float height = kneeling(e) ? .56f : .95f;
         for (int s = -1; s <= 1; s += 2)
-            model(SHIN, x + e.dir * s * 4, e.y + (15 + fmaxf(0, s * pace * 4)) * .95f, 3 + s * 4, e.dir * .95f,
-                  .95f, s * (.16f + pace * .72f), .22f, s < 0 ? .7f : 1.13f, hit);
-        model(uniform(e.type), x, bounce, 3, e.dir * .95f, .95f, 0, .22f, 1.13f, hit);
-        model(BOLT, x + e.dir * (e.recoil > 0 ? -4 : -1), (22 + bounce) * .95f, 12,
-              e.dir * (e.type == RIFLEMAN ? 1.5f : .95f), .95f, 0, .22f, 1.13f, hit);
+            model(SHIN, x + e.dir * s * 4, e.y + (15 + fmaxf(0, s * pace * 4)) * height, 3 + s * 4, e.dir * .95f,
+                  height, s * (.16f + pace * .72f), .22f, s < 0 ? .7f : 1.13f, hit);
+        model(uniform(e.type), x, bounce, 3, e.dir * .95f, height, 0, .22f, 1.13f, hit);
+        if (e.type == SAPPER)
+            model(CHARGE_WHEEL, x + e.dir * 15, 11, 16, .83f, .83f, -e.dir * t * 5, .28f,
+                  e.fire < .55f ? 1.6f : .78f, hit);
+        else
+            model(BOLT, x + e.dir * (e.recoil > 0 ? -4 : -1), bounce + 22 * height, 12,
+                  e.dir * (e.type == RIFLEMAN ? 1.5f : .95f), .95f, 0, .22f, 1.13f, hit);
     }
 }
 static void beginModels(void)
@@ -527,6 +545,8 @@ static void drawCast(void)
         Shot s = game.shots[i];
         if (s.live && (s.kind == BOMB || s.kind == ROLL_BOMB))
             model(FRAG_GRENADE, s.x, s.y - 4, 24, 1, 1, -s.age * 14, .2f, 1.45f, false);
+        if (s.live && s.kind == CHARGE)
+            model(CHARGE_WHEEL, s.x, s.y, 20, 1, 1, -s.vx * s.age / 9, .23f, 1.3f, false);
     }
     for (int i = 0; i < 3; i++)
     {
@@ -581,6 +601,8 @@ static void warning(Enemy e)
     }
     if (e.type == MARINE && e.y > 0)
     {
+        if (e.tactic == REAR_DROP && e.y < FLOOR_Y)
+            label("!", x, 72, 2, AMBER, true);
         int end = FLOOR_Y - e.y - 36 - bump;
         if (end > 0)
         {
@@ -590,6 +612,25 @@ static void warning(Enemy e)
         }
         return;
     }
+    if (e.type == JETPACK)
+    {
+        int u = x - e.dir * 17, v = FLOOR_Y - e.y + 8 - bump;
+        bool diving = e.fire <= 0;
+        for (int i = 0; i < 5; i++)
+            DrawCircle(u - e.dir * i * (diving ? 6 : 1), v + i * (diving ? 2 : 4),
+                       6 - i + sinf(game.time * 80 + i), i < 2 ? CREAM : SKYBLUE);
+        if (!diving && e.fire < .9f)
+        {
+            for (int j = 0; j < 5; j++)
+                label(e.dir < 0 ? "<" : ">", x + e.dir * (46 + j * 27 + (int)(game.time * 85) % 27),
+                      FLOOR_Y - 43, 1, AMBER, true);
+            DrawLine(x, v, x + e.dir * 60, FLOOR_Y - 39, Fade(ORANGE, .85f));
+        }
+        return;
+    }
+    if (kneeling(e) && e.fire < 1.05f)
+        for (int j = 1; j <= 13; j++)
+            DrawRectangle(x + e.dir * (20 + 12 * j), FLOOR_Y - 12, 6, 2, e.fire < .22f ? CREAM : ORANGE);
     if (e.type == LASER && e.fire < .72f)
     {
         int y = FLOOR_Y - e.y + 8;
@@ -692,6 +733,12 @@ static void ordnance(Shot s)
             Enemy e = game.foes[s.target];
             DrawCircleLines(e.x - cam, FLOOR_Y - center(e) - bump, 15, MINT);
         }
+    }
+    else if (s.kind == CHARGE)
+    {
+        DrawCircle(x, y, 4, (int)(s.age * 13) % 2 ? CREAM : RED);
+        DrawCircleLines(x, y, 10, ORANGE);
+        DrawRectangle(x + (s.vx < 0 ? 9 : -25), y + 6, 16, 2, AMBER);
     }
     else if (s.kind == SHOCK)
     {

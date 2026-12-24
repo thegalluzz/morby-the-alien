@@ -50,7 +50,8 @@ static void resetStage(Stage stage, int score, Mode mode)
         static const int hp[] = {[GUARD] = 3,    [DRONE] = 2,    [SNAPPER] = 3, [MORTAR] = 6,
                                  [MARINE] = 4,   [CRAWLER] = 4,  [RELAY] = 9,   [RIFLEMAN] = 5,
                                  [BURROWER] = 3, [IMMORTAL] = 6, [WASP] = 3,    [NEST] = 5,
-                                 [CREW] = 2,     [ROLLER] = 5,   [LASER] = 3,   [LOOKOUT] = 3};
+                                 [CREW] = 2,     [ROLLER] = 5,   [LASER] = 3,   [LOOKOUT] = 3,
+                                 [JETPACK] = 4,  [SAPPER] = 5};
         for (int i = 0; i < CRATES && m->crates[i].x; i++)
         {
             Cache c = m->crates[i];
@@ -62,6 +63,7 @@ static void resetStage(Stage stage, int score, Mode mode)
             int x = spawn.x;
             EnemyKind type = spawn.type;
             game.foes[i] = (Enemy){.type = type,
+                                   .tactic = spawn.tactic,
                                    .x = x,
                                    .home = x,
                                    .y = flying(type) ? 91 : type == LASER ? 123 : type == LOOKOUT ? 68 : spawn.drop,
@@ -76,6 +78,12 @@ static void resetStage(Stage stage, int score, Mode mode)
                                            : type == LASER ? 1.65f
                                            : type == RIFLEMAN ? .78f
                                            : type == MORTAR ? .44f
+                                           : spawn.tactic == REAR_DROP ? .31f
+                                           : spawn.tactic == LOW_BURST ? 1.03f
+                                           : spawn.tactic == STRAFE ? .52f
+                                           : type == SAPPER ? .64f
+                                           : spawn.tactic == TWIN_MORTAR ? .34f
+                                           : type == JETPACK ? 1.08f
                                            : type == MARINE ? .66f
                                            : type >= WARDEN ? 1.95f
                                            : .85f + (x % 13) * .043f};
@@ -164,6 +172,8 @@ Shot *shoot(float x, float y, float vx, float vy, ShotKind kind)
 }
 float center(Enemy e)
 {
+    if (kneeling(e))
+        return e.y + 12;
     if (flying(e.type) || e.type == LASER)
         return e.y;
     if (e.type == ROLLER)
@@ -430,6 +440,26 @@ static void pounce(Enemy *e, float dt)
     e->x = limit(e->x, 20, mission()->exitX);
 }
 
+static void dive(Enemy *e, Pilot p, float dt)
+{
+    // The flight lane is fixed once the jets ignite. Duck or clear the pass.
+    if (e->fire > 0)
+    {
+        e->y = fminf(101 + 5 * sinf(6 * game.time), e->y + 155 * dt);
+        if (e->fire < .76f && e->fire + dt >= .76f)
+            cueAt(LOCK_ON, e->x);
+        return;
+    }
+    if (e->fire + dt > 0)
+        cueAt(SERVO_DASH, e->x);
+    e->x += e->dir * 292 * dt;
+    e->y = fmaxf(39, e->y - 215 * dt);
+    if (fabsf(p.x - e->x) < 19 && p.y < e->y + 13 && p.y + (p.duck ? 19 : 45) > e->y - 13)
+        hurt();
+    if (e->fire < -1.12f)
+        e->fire = 1.65f;
+}
+
 static void enemies(float dt)
 {
     Pilot p = game.hero;
@@ -449,18 +479,26 @@ static void enemies(float dt)
         float dx = p.x - e->x;
         bool chief = e->type >= WARDEN;
         bool lunges = beast(e->type) || e->type == CRAWLER;
-        if (!lunges || e->fire > 0)
+        if ((!lunges && e->type != JETPACK) || e->fire > 0)
             e->dir = dx > 0 ? 1 : -1;
         e->flash -= dt;
         if (e->type == MARINE && e->y > 0)
         {
-            e->y = fmaxf(0, e->y - 155 * dt);
+            bool rear = e->tactic == REAR_DROP;
+            if (rear && e->y >= FLOOR_Y && dx < 0)
+                continue;
+            e->y = fmaxf(0, e->y - (rear ? 300 : 155) * dt);
             if (e->y == 0)
                 spray(e->x, 3, 5, CHIP);
             continue;
         }
         e->fire -= dt;
         e->recoil = fmaxf(0, e->recoil - dt);
+        if (e->type == JETPACK)
+        {
+            dive(e, p, dt);
+            continue;
+        }
         if (e->type == LASER)
         {
             if (e->fire < .72f && e->fire + dt >= .72f)
@@ -480,7 +518,13 @@ static void enemies(float dt)
             cueAt(LOCK_ON, e->x);
         if (e->type == RELAY)
             continue;
-        if (flying(e->type))
+        if (e->tactic == STRAFE)
+        {
+            float velocity = e->cycle % 3 || e->fire < .6f ? -147 : 93;
+            e->x = limit(e->x + dt * velocity, e->home - 202, e->home);
+            e->y = 81 + 21 * sinf(game.time * 3 + e->home);
+        }
+        else if (flying(e->type))
         {
             e->y = 92 + sinf(game.time * 3 + e->home) * (e->type == WASP ? 38 : 15);
             e->x = e->home + cosf(game.time * 1.6f) * 33;
@@ -493,7 +537,7 @@ static void enemies(float dt)
             pounce(e, dt);
         else if (e->type == GUARD || e->type == MARINE || e->type == IMMORTAL)
         {
-            e->walk = fabsf(dx) > 153 && e->fire > .42f;
+            e->walk = fabsf(dx) > 153 && e->fire > .42f && !kneeling(*e);
             if (e->walk)
                 e->x += e->dir * 26 * dt;
             else if (e->fire > .6f)
@@ -529,10 +573,22 @@ static void enemies(float dt)
             }
             else if (chief)
                 bossAttack(e, a);
+            else if (e->type == SAPPER)
+            {
+                shoot(e->x + 17 * e->dir, 9, e->dir * 174, 0, CHARGE);
+                cueAt(SHUTTER, e->x);
+                e->recoil = .22f;
+                e->fire = 2.5f;
+            }
             else if (e->type == MORTAR)
             {
                 lob(e, p.x + (p.walk ? p.dir * 110 : 0));
-                e->fire = 2.45f;
+                e->fire = e->tactic == TWIN_MORTAR && ++e->cycle % 2 ? .46f : 2.45f;
+            }
+            else if (e->tactic == LOW_BURST)
+            {
+                volley(e, 0, 204, 0);
+                e->fire = ++e->cycle % 2 ? .21f : 1.98f;
             }
             else
             {
@@ -550,7 +606,8 @@ static void enemies(float dt)
                     volley(e, a, e->type == LOOKOUT ? 236 : flying(e->type) ? 136 : 138, e->type == IMMORTAL);
                 }
                 e->cycle++;
-                e->fire = burst && e->cycle % 2 ? .23f : sniper ? 2.55f : flying(e->type) ? 2.15f : 1.87f;
+                e->fire = e->tactic == STRAFE && e->cycle % 3 ? .29f :
+                          burst && e->cycle % 2 ? .23f : sniper ? 2.55f : flying(e->type) ? 2.15f : 1.87f;
             }
         }
     }
