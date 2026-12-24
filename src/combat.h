@@ -6,7 +6,7 @@
 void tell(const char *text);
 void spray(float x, float y, int count, ParticleKind kind);
 void blast(float x, float y, bool big);
-bool shoot(float x, float y, float vx, float vy, ShotKind kind);
+Shot *shoot(float x, float y, float vx, float vy, ShotKind kind);
 float center(Enemy e);
 void strike(Enemy *enemy, int amount);
 void hurt(void);

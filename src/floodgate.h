@@ -71,7 +71,7 @@ typedef enum
 } Stage;
 typedef enum
 {
-    STANDARD, VULCAN, ARC_GUN, RAIL, SCATTER, RIG, KIT
+    STANDARD, VULCAN, ARC_GUN, RAIL, SCATTER, RIG, FLAMER, LAUNCHER, KIT
 } Gear;
 typedef struct
 {
@@ -114,6 +114,10 @@ typedef enum
     SLUG,
     RIG_ROUND,
     PELLET,
+    FLAME,
+    FIRE_LINE,
+    ROCKET,
+    SEEKER,
     SHOCK,
     BEAM,
     COLUMN
@@ -184,7 +188,7 @@ typedef enum
 typedef struct
 {
     float x, y, vy, aim, shield, flash, fire, recoil, jump;
-    float throwing, slash, comboTime, slide, slideCooldown;
+    float throwing, slash, comboTime, slide, slideCooldown, hiss;
     int dir, hp, combo;
     bool walk, duck, kicked, underhand;
 } Pilot;
@@ -216,6 +220,7 @@ typedef struct
     float x, y, vx, vy, age;
     ShotKind kind;
     bool live;
+    int target;
     unsigned pierced[(FOES + 31) / 32];
 } Shot;
 typedef struct

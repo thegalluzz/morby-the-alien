@@ -119,13 +119,13 @@ const Mission missions[STAGES] = {
     [FLOODGATE] = {"FLOODGATE", "WARDEN", "RECOVER ALL THREE PARTS",
                    "REPAIR YOUR SHIP BEFORE THE GATE CLOSES", "SHIP", 255, 13920, 160,
                    {{258}, {735}, {1570, KIT}, {2660}, {3420, KIT}, {3920, KIT}, {4460},
-                    {5360, KIT}, {6030}, {7200, VULCAN}, {8510, KIT}, {9350}, {9980, KIT},
-                    {10640}, {10900, VULCAN}, {12020, VULCAN}, {12590, KIT}, {13380, KIT}}, WAVE(forest)},
+                    {5360, KIT}, {6030}, {7200, VULCAN}, {8510, KIT}, {9350, FLAMER}, {9980, KIT},
+                    {10640}, {10900}, {12020, VULCAN}, {12590, KIT}, {13380, KIT}}, WAVE(forest)},
     [STARBASE] = {"STARBASE", "THE JAILOR", "DESTROY BOTH COOLANT RELAYS",
                   "ESCAPE TO THE POD BEFORE MELTDOWN", "POD", 270, 15450, 165,
                   {{240}, {870, KIT}, {1560, VULCAN}, {2150, KIT}, {2630}, {3310, KIT}, {4190, KIT},
                    {4860, KIT}, {5680, ARC_GUN}, {6390, KIT}, {6950, KIT}, {7780}, {8470, KIT}, {9210, ARC_GUN},
-                   {9750, KIT}, {10350, VULCAN}, {11250}, {11960, KIT}, {12700, ARC_GUN}, {13610, KIT},
+                   {9750, KIT}, {10350, LAUNCHER}, {11250}, {11960, KIT}, {12700, ARC_GUN}, {13610, KIT},
                    {14320, KIT}}, WAVE(station)},
     [BONEYARD] = {"THE BONEYARD", "SCRAP KING", "TAKE THE SCRAP KING'S FLIGHT LOG",
                   "STEAL A FREIGHTER AND FOLLOW THE COORDINATES", "SHIP", 285, 15790, 182,
@@ -137,7 +137,7 @@ const Mission missions[STAGES] = {
                   "JUMP THE FIRE VENTS AND STEAL HIS STARSHIP", "SHIP", 300, 16420, 204,
                   {{240, VULCAN}, {820, KIT}, {1820, KIT}, {2670, ARC_GUN}, {3430, KIT}, {4330, SCATTER},
                    {5590, KIT}, {6180, ARC_GUN}, {6920, KIT}, {7870}, {8570, RAIL}, {9400, KIT},
-                   {10070, VULCAN}, {10920, KIT}, {11690, SCATTER}, {12250, KIT}, {13060, ARC_GUN},
+                   {10070, LAUNCHER}, {10920, KIT}, {11690, FLAMER}, {12250, KIT}, {13060, ARC_GUN},
                    {13760, KIT}, {14350, RAIL}, {15120, KIT}, {15840, KIT}}, WAVE(fortress)}
 };
 

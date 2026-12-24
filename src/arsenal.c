@@ -1,7 +1,23 @@
 #include "combat.h"
 
-const char *gearNames[] = {"PULSE", "VULCAN", "ARC EMITTER", "RAILGUN", "SCATTER CANNON", "SALVAGE RIG", "FIELD KIT"};
-static const int rounds[] = {0, 150, 35, 12, 20, 120};
+const char *gearNames[] = {"PULSE", "VULCAN", "ARC EMITTER", "RAILGUN", "SCATTER CANNON", "SALVAGE RIG",
+                           "FLAMETHROWER", "ROCKET LAUNCHER", "FIELD KIT"};
+static const struct
+{
+    int rounds;
+    float delay, speed;
+    ShotKind shot;
+    Cue sound;
+} weapons[KIT] = {
+    [STANDARD] = {0, .14f, 453, PULSE, SHOT},
+    [VULCAN] = {150, .059f, 545, AUTO_ROUND, SPIN},
+    [ARC_GUN] = {35, .235f, 491, ARC_ROUND, DISCHARGE},
+    [RAIL] = {12, .49f, 885, SLUG, RAIL_SHOT},
+    [SCATTER] = {20, .38f, 484, PELLET, SCATTER_SHOT},
+    [RIG] = {120, .102f, 609, RIG_ROUND, CANNON_FIRE},
+    [FLAMER] = {54, .08f, 370, FLAME, VENT},
+    [LAUNCHER] = {9, .56f, 335, ROCKET, CANNON_FIRE}
+};
 
 static void breakCrate(Crate *box)
 {
@@ -31,7 +47,7 @@ void collectGear(void)
         else
         {
             game.gear = c->gear;
-            game.ammo = rounds[c->gear];
+            game.ammo = weapons[c->gear].rounds;
             game.plating = c->gear == RIG ? 2 : 0;
             game.hero.fire = 0;
             cue(ARM_UP);
@@ -177,12 +193,65 @@ static bool melee(Pilot *p)
     return false;
 }
 
+// Lock once, at launch. A salvo can split between three visible targets but
+// cannot pick up reinforcements, turn around or track a burrower underground.
+static bool salvo(Pilot *p, Pose a)
+{
+    int slots = 0;
+    for (int i = 0; i < SHOTS && slots < 3; i++)
+        slots += !game.shots[i].live;
+    if (slots < 3)
+        return false;
+    bool locked[FOES] = {false};
+    for (int i = -1; i <= 1; i++)
+    {
+        float angle = 1.0f + i * .38f;
+        Shot *s = shoot(a.tipX, a.tipY, p->dir * 310 * cosf(angle), 310 * sinf(angle), SEEKER);
+        float best = 2000;
+        for (int j = 0; j < mission()->count; j++)
+        {
+            Enemy e = game.foes[j];
+            if (e.hp <= 0 || buried(e) || e.x < game.cam || e.x > game.cam + WIDTH ||
+                center(e) > FLOOR_Y || (e.x - p->x) * p->dir < 0)
+                continue;
+            float cost = fabsf(e.x - p->x) + (locked[j] ? 700 : 0) - (elevated(e.type) ? 120 : 0);
+            if (cost < best)
+            {
+                best = cost;
+                s->target = j;
+            }
+        }
+        if (s->target >= 0)
+            locked[s->target] = true;
+    }
+    return true;
+}
+
+static void guide(Shot *s, float dt)
+{
+    if (s->target < 0 || s->age < .055f)
+        return;
+    Enemy e = game.foes[s->target];
+    float dx = e.x - s->x, dy = center(e) - s->y;
+    if (e.hp <= 0 || buried(e) || e.x < game.cam || e.x > game.cam + WIDTH || dx * s->vx < 0)
+    {
+        s->target = -1;
+        return;
+    }
+    float side = s->vx < 0 ? -1 : 1;
+    float angle = atan2f(s->vy, fabsf(s->vx));
+    angle += limit(atan2f(dy, fabsf(dx)) - angle, -10 * dt, 10 * dt);
+    s->vx = side * 310 * cosf(angle);
+    s->vy = 310 * sinf(angle);
+}
+
 void armPilot(Input in, float dt)
 {
     Pilot *p = &game.hero;
     p->throwing -= dt;
     p->slash -= dt;
     p->comboTime -= dt;
+    p->hiss -= dt;
     if (p->slide > 0)
     {
         melee(p);
@@ -194,27 +263,43 @@ void armPilot(Input in, float dt)
     if (!(in.fire || in.mouse) || p->fire > 0 || (game.gear != RIG && melee(p)))
         return;
 
-    static const float delay[] = {.14f, .059f, .235f, .49f, .38f, .102f};
-    static const float speed[] = {453, 545, 491, 885, 484, 609};
-    static const ShotKind shot[] = {PULSE, AUTO_ROUND, ARC_ROUND, SLUG, PELLET, RIG_ROUND};
-    static const Cue sound[] = {SHOT, SPIN, DISCHARGE, RAIL_SHOT, SCATTER_SHOT, CANNON_FIRE};
     Gear gun = game.gear;
-    p->recoil = .09f;
+    bool ground = gun == FLAMER && p->duck && game.ammo >= 2;
+    bool guided = gun == LAUNCHER && game.ammo >= 3 && (in.up || p->aim > .5f);
+    if (ground)
+        p->aim = -.21f;
+    p->recoil = gun == FLAMER ? .036f : .09f;
     Pose a = pose(*p);
-    int spread = gun == SCATTER ? 3 : 0;
     bool fired = false;
-    for (int i = -spread; i <= spread; i++)
+    if (guided)
+        fired = salvo(p, a);
+    else if (ground)
+        fired = shoot(a.tipX, 7, p->dir * 235, 0, FIRE_LINE);
+    else
     {
-        float angle = p->aim + i * .106f;
-        if (gun == VULCAN)
-            angle += (game.ammo % 3 - 1) * .046f;
-        fired |= shoot(a.tipX, a.tipY, p->dir * speed[gun] * cosf(angle), speed[gun] * sinf(angle), shot[gun]);
+        int spread = gun == SCATTER ? 3 : 0;
+        float speed = weapons[gun].speed;
+        for (int i = -spread; i <= spread; i++)
+        {
+            float angle = p->aim + i * .106f;
+            if (gun == VULCAN)
+                angle += (game.ammo % 3 - 1) * .046f;
+            if (shoot(a.tipX, a.tipY, p->dir * speed * cosf(angle), speed * sinf(angle), weapons[gun].shot))
+                fired = true;
+        }
     }
     if (!fired)
         return;
-    p->fire = delay[gun];
-    cue(sound[gun]);
-    if (gun && --game.ammo == 0)
+    p->fire = guided ? .85f : ground ? .145f : weapons[gun].delay;
+    if (gun != FLAMER || p->hiss <= 0)
+    {
+        cue(weapons[gun].sound);
+        if (gun == FLAMER)
+            p->hiss = .42f;
+    }
+    if (gun)
+        game.ammo -= guided ? 3 : ground ? 2 : 1;
+    if (gun && game.ammo == 0)
     {
         game.gear = STANDARD;
         game.plating = 0;
@@ -222,25 +307,35 @@ void armPilot(Input in, float dt)
     }
 }
 
-static void detonate(Shot *s)
+static void detonate(Shot *s, Enemy *direct)
 {
+    bool grenade = s->kind == BOMB || s->kind == ROLL_BOMB;
+    float radius = grenade ? 108 : s->kind == ROCKET ? 63 : 36;
+    int damage = grenade ? 10 : s->kind == ROCKET ? 6 : 3;
+    int bossDamage = grenade ? 7 : s->kind == ROCKET ? 5 : 2;
     s->live = false;
-    game.blastTime = .31f;
-    game.blastX = s->x;
-    game.blastY = s->y;
-    cueAt(GRENADE_BLAST, s->x);
     for (int j = 0; j < mission()->count; j++)
     {
         Enemy *e = &game.foes[j];
-        if (e->hp <= 0 || hypotf(s->x - e->x, s->y - center(*e)) > 108)
+        if (e->hp <= 0 || e->x < game.cam || e->x > game.cam + WIDTH ||
+            (e != direct && hypotf(s->x - e->x, s->y - center(*e)) > radius))
             continue;
-        strike(e, e->type >= WARDEN ? 7 : 10);
+        strike(e, e->type >= WARDEN ? bossDamage : damage);
         if (e->fall > 0)
             e->fall = .72f;
     }
     for (int j = 0; j < CRATES; j++)
-        if (game.crates[j].hp && fabsf(game.crates[j].x - s->x) < 80)
+        if (game.crates[j].hp && hypotf(game.crates[j].x - s->x, 13 - s->y) < fminf(80, radius))
             breakCrate(&game.crates[j]);
+    if (!grenade)
+    {
+        blast(s->x, s->y, false);
+        return;
+    }
+    game.blastTime = .31f;
+    game.blastX = s->x;
+    game.blastY = s->y;
+    cueAt(GRENADE_BLAST, s->x);
     game.shake = 6;
     spray(s->x, s->y, 32, FIRE);
     spray(s->x, s->y, 28, SPARK);
@@ -292,18 +387,18 @@ static bool overlap(const Shot *s, float x, float y, float w, float h)
 static void friendlyShot(Shot *s, float dt)
 {
     bool bomb = s->kind == BOMB || s->kind == ROLL_BOMB;
+    bool explosive = bomb || s->kind == ROCKET || s->kind == SEEKER;
+    bool flame = s->kind == FLAME || s->kind == FIRE_LINE;
     bool pierce = s->kind == SLUG || s->kind == RIG_ROUND;
-    if (bomb)
+    if (s->kind == BOMB)
+        s->vy -= 460 * dt;
+    if (explosive && (s->y <= 1 || (s->kind == ROLL_BOMB && s->age >= .88f)))
     {
-        if (s->kind == BOMB)
-            s->vy -= 460 * dt;
-        if (s->y <= 1 || (s->kind == ROLL_BOMB && s->age >= .88f))
-        {
-            detonate(s);
-            return;
-        }
+        detonate(s, NULL);
+        return;
     }
-    if (s->kind == PELLET && s->age > .39f)
+    if ((s->kind == PELLET && s->age > .39f) || (s->kind == FLAME && s->age > .31f) ||
+        (s->kind == FIRE_LINE && s->age > .66f) || (s->kind == SEEKER && s->age > 1.55f))
     {
         s->live = false;
         return;
@@ -313,9 +408,9 @@ static void friendlyShot(Shot *s, float dt)
         Crate *b = &game.crates[j];
         if (!b->hp || !overlap(s, b->x, 13, 14, 15))
             continue;
-        if (bomb)
+        if (explosive)
         {
-            detonate(s);
+            detonate(s, NULL);
             return;
         }
         spray(s->x, s->y, 5, CHIP);
@@ -338,21 +433,22 @@ static void friendlyShot(Shot *s, float dt)
         bool big = e->type >= WARDEN && e->type != OVERLORD;
         float w = big ? 45 : beast(e->type) || e->type == NEST ? 22 : 14;
         float h = big ? 32 : e->type == ROLLER ? 10 : flying(e->type) || e->type == LASER || beast(e->type) ? 14 : 24;
-        if (!overlap(s, e->x, center(*e), w, h))
+        if (!overlap(s, e->x, center(*e), w, h + (flame ? 6 : 0)))
             continue;
-        if (bomb)
+        if (explosive)
         {
-            detonate(s);
+            detonate(s, e);
             return;
         }
-        if (pierce)
+        bool armor = e->type == NEST && s->vx > 0 && s->y > 17;
+        if (pierce || (flame && !armor))
         {
             s->pierced[j / 32] |= 1u << (j % 32);
-            strike(e, s->kind == RIG_ROUND ? 3 : 8);
+            strike(e, flame ? (s->kind == FIRE_LINE ? 2 : 1) : s->kind == RIG_ROUND ? 3 : 8);
             continue;
         }
         s->live = false;
-        if (e->type == NEST && s->vx > 0 && s->y > 17)
+        if (armor)
         {
             spray(s->x, s->y, 7, SPARK);
             cueAt(RICOCHET, s->x);
@@ -376,6 +472,8 @@ void projectiles(float dt)
         if (!s->live)
             continue;
         s->age += dt;
+        if (s->kind == SEEKER)
+            guide(s, dt);
         s->x += s->vx * dt;
         s->y += s->vy * dt;
         if (!hostile(s->kind))

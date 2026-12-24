@@ -127,7 +127,8 @@ Pose pose(Pilot p)
     a.dy = sinf(p.aim);
     a.x = 5 + a.dy * 7 - a.kick * 3;
     a.y = a.hip + 2 - a.kick * a.dy * 3;
-    float length = game.gear == RAIL ? 38 : game.gear == RIG ? 34 : 31;
+    bool longGun = game.gear == RIG || game.gear == FLAMER || game.gear == LAUNCHER;
+    float length = game.gear == RAIL ? 38 : longGun ? 34 : 31;
     a.tipX = p.x + p.dir * (a.x + length * a.dx);
     a.tipY = p.y + a.y + length * a.dy + 18 * .18f;
     return a;
@@ -151,15 +152,15 @@ void blast(float x, float y, bool big)
     spray(x, y, 10, CHIP);
     cueAt(big ? IMPACT : BOOM, x);
 }
-bool shoot(float x, float y, float vx, float vy, ShotKind kind)
+Shot *shoot(float x, float y, float vx, float vy, ShotKind kind)
 {
     for (int i = 0; i < SHOTS; i++)
         if (!game.shots[i].live)
         {
-            game.shots[i] = (Shot){x, y, vx, vy, 0, kind, true};
-            return true;
+            game.shots[i] = (Shot){x, y, vx, vy, 0, kind, true, -1};
+            return &game.shots[i];
         }
-    return false;
+    return NULL;
 }
 float center(Enemy e)
 {

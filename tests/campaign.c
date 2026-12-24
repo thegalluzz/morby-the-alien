@@ -197,6 +197,50 @@ static void checkGear(void)
     assert(game.hero.aim < -1);
 }
 
+static void checkHeavyWeapons(void)
+{
+    startStage(FLOODGATE, 0);
+    game.crates[0] = (Crate){game.hero.x, 0, FLAMER};
+    collectGear();
+    assert(game.gear == FLAMER && game.ammo == 54);
+    Enemy *pack = game.foes;
+    for (int i = 0; i < 3; i++)
+        pack[i].x = game.hero.x + 82 + 53 * i;
+    armPilot((Input){.fire = true}, step);
+    for (int i = 0; i < 45; i++)
+        projectiles(step);
+    assert(game.ammo == 53 && !liveShots(FLAME));
+    assert(pack[0].hp == 2 && pack[1].hp == 2 && pack[2].hp == 3);
+    game.hero.fire = 0;
+    game.hero.duck = true;
+    armPilot((Input){.fire = true, .duck = true}, step);
+    assert(game.ammo == 51 && liveShots(FIRE_LINE) == 1);
+    for (int i = 0; i < 90; i++)
+        projectiles(step);
+    assert(pack[0].hp == 0 && pack[1].hp == 0 && pack[2].hp == 1);
+
+    startStage(FLOODGATE, 0);
+    game.crates[0] = (Crate){game.hero.x, 0, LAUNCHER};
+    collectGear();
+    assert(game.gear == LAUNCHER && game.ammo == 9);
+    armPilot((Input){.fire = true}, step);
+    assert(liveShots(ROCKET) == 1 && game.ammo == 8);
+    for (int i = 0; i < 100; i++)
+        projectiles(step);
+    assert(pack[0].hp <= 0 && !liveShots(ROCKET));
+    for (int i = 0; i < 3; i++)
+        pack[i] = (Enemy){.type = DRONE, .x = 300 + 77 * i, .y = 120 - i * 31, .hp = 3};
+    game.hero.fire = 0;
+    game.ammo = 3;
+    armPilot((Input){.up = true, .fire = true}, step);
+    assert(liveShots(SEEKER) == 3 && !game.ammo && game.gear == STANDARD);
+    for (int i = 0; i < 3; i++)
+        assert(game.shots[i].target == i);
+    for (int i = 0; i < 170; i++)
+        projectiles(step);
+    assert(!liveShots(SEEKER) && !pack[0].hp && !pack[1].hp && !pack[2].hp);
+}
+
 // React to visible threats using ordinary controls. No teleportation, time
 // skips, invulnerability or changes to enemy behaviour during a run.
 static Input fight(bool grenades)
@@ -354,6 +398,10 @@ static void runStage(Stage stage, int score)
     assert(arrival > 95 && game.time - arrival > 14);
     const Gear unlocks[] = {VULCAN, ARC_GUN, RAIL, SCATTER};
     assert(gear & (1 << unlocks[stage]));
+    if (stage == FLOODGATE || stage == INFERNO)
+        assert(gear & (1 << FLAMER));
+    if (stage == STARBASE || stage == INFERNO)
+        assert(gear & (1 << LAUNCHER));
     if (stage == BONEYARD)
         assert(gear & (1 << RIG));
     printf("%s: %.1fs to boss, %.1fs to finish, %d HP\n", mission()->name, arrival, game.time, game.hero.hp);
@@ -405,6 +453,7 @@ int main(void)
     checkEncounter();
     checkCloseCombat();
     checkGear();
+    checkHeavyWeapons();
     checkArenaRetry();
     for (int i = 0; i < STAGES; i++)
         checkBalance(i);

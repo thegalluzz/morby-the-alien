@@ -808,7 +808,8 @@ static void status(void)
     else if (game.pickupTime > 0 && game.pickup != KIT)
     {
         const char *effect[] = {"", "RAPID FIRE", "CHAIN LIGHTNING", "PIERCES ARMOR",
-                                "CLOSE RANGE", "ARMORED CANNON"};
+                                 "CLOSE RANGE", "ARMORED CANNON", "DUCK + FIRE   BURN THE FLOOR",
+                                 "AIM UP   3 GUIDED ROCKETS"};
         label(TextFormat("%s   %s", gearNames[game.pickup], effect[game.pickup]), 256, 69, 1, MINT, true);
     }
     float x = objective() - game.cam;

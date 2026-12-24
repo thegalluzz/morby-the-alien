@@ -9,7 +9,7 @@ static RenderTexture2D actors;
 static Material paint;
 static int origin, scale, rotation, effect, shadow;
 static float cam, bump;
-static const ModelId equipment[] = {ARC, CHAINGUN, COIL, LANCE, BLUNDERBUSS, AUGER, FIELD_KIT};
+static const ModelId equipment[] = {ARC, CHAINGUN, COIL, LANCE, BLUNDERBUSS, AUGER, BURNER, ROCKET_TUBE, FIELD_KIT};
 static const char *vertex =
     VERT "attribute vec3 vertexPosition,vertexNormal; attribute vec4 vertexColor;"
          "uniform vec3 origin, scale; uniform vec2 rot;"
@@ -615,6 +615,23 @@ static void warning(Enemy e)
         label("!", x, 166 - e.y, 1, AMBER, true);
 }
 
+static void jetFlame(Shot s, int x, int y)
+{
+    bool low = s.kind == FIRE_LINE;
+    float u = s.age / (low ? .66f : .31f);
+    for (int j = 0; j < 6; j++)
+    {
+        float trail = fminf(s.age, j * (low ? .028f : .017f));
+        float flicker = sinf(game.time * 59 + 13 * u + j * 2.2f);
+        float r = low ? 6 + 2 * flicker : 4 + 8 * u + 2 * flicker;
+        int cx = x - s.vx * trail, cy = y + s.vy * trail - (low ? r - 4 : 4 * u * flicker);
+        DrawCircle(cx, cy, r + 2, Fade(MAROON, .65f));
+        DrawCircle(cx, cy, r, u > .8f ? RED : ORANGE);
+        DrawCircle(cx, cy + 1, r * .65f, u > .52f ? AMBER : CREAM);
+        DrawRectangle(cx + 2 * flicker, cy - r * 2, 2, 3, AMBER);
+    }
+}
+
 static void ordnance(Shot s)
 {
     int x = s.x - cam, y = FLOOR_Y - s.y - bump;
@@ -654,6 +671,27 @@ static void ordnance(Shot s)
         int fx = x + 7 * sinf(14 * s.age), fy = y - 7 * cosf(14 * s.age);
         DrawCircle(fx, fy, 4, Fade(ORANGE, .62f));
         DrawCircle(fx, fy, 2, CREAM);
+    }
+    else if (s.kind == FLAME || s.kind == FIRE_LINE)
+        jetFlame(s, x, y);
+    else if (s.kind == ROCKET || s.kind == SEEKER)
+    {
+        bool guided = s.kind == SEEKER;
+        float size = guided ? .65f : 1;
+        float k = size / hypotf(s.vx, s.vy);
+        Vector2 nose = {x, y}, tail = {x - s.vx * k * 15, y + s.vy * k * 15};
+        Vector2 plume = {x - s.vx * k * 30, y + s.vy * k * 30};
+        DrawLineEx(tail, plume, 6 * size, guided ? SKYBLUE : ORANGE);
+        DrawLineEx(tail, plume, 3 * size, CREAM);
+        DrawLineEx(nose, tail, 9 * size, INK);
+        DrawLineEx(nose, tail, 5 * size, LIGHTGRAY);
+        DrawCircleV(nose, 4 * size, guided ? MINT : RED);
+        DrawCircleV(tail, 4 * size, AMBER);
+        if (guided && s.target >= 0)
+        {
+            Enemy e = game.foes[s.target];
+            DrawCircleLines(e.x - cam, FLOOR_Y - center(e) - bump, 15, MINT);
+        }
     }
     else if (s.kind == SHOCK)
     {
