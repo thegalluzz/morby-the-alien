@@ -37,7 +37,7 @@ make windows
 .\builds\windows\game.exe
 ```
 
-Run `make check` on Windows to test all four missions, weapon pickups and boss retries.
+Run `make check` on Windows to test all four missions, combat moves, weapon pickups and boss retries.
 
 ## How to play
 
@@ -50,12 +50,19 @@ Press **Enter** on **New Game** to go straight from the opening cutscene into Fl
 | Aim up | **W** or **↑** |
 | Crouch or aim down in midair | **S** or **↓** |
 | Fire | Hold **J**, or hold the left mouse button to aim and fire |
+| Slide kick | Hold **S** and tap **Space** on the ground |
 | Throw a grenade | **E** or right-click a target |
+| Roll a grenade or drop it in midair | Hold **S** and tap **E** |
 | Pause or resume | **P** or **Esc** |
 
-On touchscreens, drag **Fire** to aim while shooting and tap **Bomb** to throw a grenade.
+On touchscreens, drag **Fire** to aim and tap **Bomb** to throw. Hold **Duck** and tap **Jump** to slide or **Bomb** to roll or drop a grenade.
 
-Shoot crates marked **W** for weapons or **+** for field kits. Walk over drops to equip a weapon or replenish armor and grenades. When ammo runs out, Morby switches back to the Pulse Rifle.
+Hold fire near infantry to chain up to three knife strikes. Duck under diving raiders, jump over low bursts and shoot rolling charges to blast nearby enemies.
+
+Shoot **W** crates for weapons or **+** crates for armor and grenades. Walk over the drop to collect it. When ammo runs out, Morby switches back to the Pulse Rifle.
+
+- **Flamethrower:** Crouch and fire to burn along the ground. Each burst costs two units of fuel.
+- **Rocket Launcher:** Fire straight for a single blast, or aim up to launch three guided rockets at enemies ahead.
 
 At the Floodgate wreck, press **E** to repair the ship and **E** again to launch. **Enter** skips a [cutscene](docs/cinematics.jpg) or continues after a mission. **R** replays the scene from the results screen or the intro from the main menu.
 
