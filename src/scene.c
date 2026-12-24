@@ -143,8 +143,8 @@ static void morby(Pilot p, bool repairing)
     Pose a = pose(p);
     if (p.slide > 0)
     {
-        a.x -= 9;
-        a.y += 8;
+        a.x -= 4;
+        a.y += 2;
     }
     float t = game.time;
     bool rig = game.gear == RIG && !repairing;
@@ -169,11 +169,17 @@ static void morby(Pilot p, bool repairing)
         limb(p, BOOT, foot, rise, z, step < 0 ? -.18f : 0, light, 1);
     }
     float lean = (p.walk ? 2 : 0) - a.kick * 1.7f - p.aim * 2;
+    if (p.duck)
+        lean += 5;
     if (p.slide > 0)
-        lean = -9;
-    limb(p, SCOUT, 0, a.hip, 7, -lean * .065f, 1, 1);
-    limb(p, TAIL, lean - 2, a.hip + 16, 4, .09f * sinf(t * 16) + (p.walk ? -.1f : .28f), 1, 1);
-    limb(p, CREST, lean + 4, a.hip + 16, 8, p.aim * .48f - .07f, 1, 1);
+        lean = -12;
+    // Tuck the crest below incoming fire while keeping the muzzle on target.
+    bool bulky = game.gear == LAUNCHER || game.gear == FLAMER || rig;
+    float neck = a.hip + (!p.duck ? 16 : bulky || p.slide > 0 ? 9 : 6);
+    float shoulderY = a.hip + (p.duck ? 5 : 11);
+    limb(p, SCOUT, 0, a.hip, 7, -lean * (p.duck ? .1f : .065f), 1, p.duck ? .69f : 1);
+    limb(p, TAIL, lean - 2, neck, 4, .09f * sinf(t * 16) + (p.walk ? -.1f : p.duck ? -.14f : .28f), 1, 1);
+    limb(p, CREST, lean + 4, neck, 8, p.aim * .48f - .07f, 1, p.duck ? .91f : 1);
     for (int s = -1; s <= 1; s += 2)
     {
         float reach = s == 1 ? 5 : 18;
@@ -202,10 +208,10 @@ static void morby(Pilot p, bool repairing)
             limb(p, BLADE, handX, handY, 26, sweep * 1.8f, 1.25f, 1);
             z = 24;
         }
-        linkJoint(p, ARM, shoulder, a.hip + 11, elbow, low, z, 1);
+        linkJoint(p, ARM, shoulder, shoulderY, elbow, low, z, 1);
         linkJoint(p, ARM, elbow, low, handX, handY, z + 1, 1);
     }
-    limb(p, PAULDRON, lean - 3, a.hip + 11, 17, -.23f, 1, 1);
+    limb(p, PAULDRON, lean - 3, shoulderY, 17, -.23f, 1, 1);
     if (!repairing && p.slash <= 0)
         limb(p, equipment[game.gear], a.x, a.y, 18, p.aim, 1 + a.kick * .35f, 1);
 }
@@ -613,8 +619,8 @@ static void bossSignals(Enemy e)
     {
         for (int j = 0; j < x - 35; j += 12)
         {
-            DrawRectangle(j, FLOOR_Y - 118, 7, 2, RED);
-            DrawRectangle(j, FLOOR_Y - 27, 7, 2, RED);
+            DrawRectangle(j, FLOOR_Y - SWEEP_TOP, 7, 2, RED);
+            DrawRectangle(j, FLOOR_Y - SWEEP_BOTTOM, 7, 2, RED);
         }
         label("DUCK", 256, 150, 1, AMBER, true);
     }

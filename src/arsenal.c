@@ -513,12 +513,11 @@ void projectiles(float dt)
             rollingCharge(s, p);
         else if (s->kind == SWEEP_BEAM)
         {
-            // The cutting edge bottoms out at 23. Morby's crouched height is 19.
             s->x = boss()->x - 12;
-            s->y = 118 - 91 * sinf(PI * s->age / 1.32f);
+            s->y = SWEEP_TOP - (SWEEP_TOP - SWEEP_BOTTOM) * sinf(PI * s->age / SWEEP_TIME);
             if (p.x < s->x && p.y < s->y + 4 && p.y + (p.duck ? 19 : 45) > s->y - 4)
                 hurt();
-            if (s->age >= 1.32f)
+            if (s->age >= SWEEP_TIME)
                 s->live = false;
         }
         else if (s->kind == COLUMN)

@@ -3,6 +3,9 @@
 #include "floodgate.h"
 
 // Shared by the simulation, weapons and scripted encounters.
+enum { SWEEP_TOP = 118, SWEEP_BOTTOM = 40 };
+#define SWEEP_TIME 1.32f
+
 void tell(const char *text);
 void spray(float x, float y, int count, ParticleKind kind);
 void blast(float x, float y, bool big);

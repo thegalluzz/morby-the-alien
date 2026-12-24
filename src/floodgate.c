@@ -399,9 +399,9 @@ static void bossAttack(Enemy *e, float aim)
         highBeam(e);
         break;
     case SWEEP:
-        shoot(e->x - 12, 118, 0, 0, SWEEP_BEAM);
+        shoot(e->x - 12, SWEEP_TOP, 0, 0, SWEEP_BEAM);
         cueAt(ZAP, e->x);
-        game.follow = (FollowUp){attack, 1.32f, 0, 1};
+        game.follow = (FollowUp){attack, SWEEP_TIME, 0, 1};
         e->fire += 1.15f;
         break;
     case RUSH:
