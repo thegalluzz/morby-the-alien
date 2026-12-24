@@ -298,7 +298,8 @@ static void enemy(Enemy e)
     {
         model(TANK, x, 1, 0, 1, 1, 0, .58f, 1.22f, hit);
         model(SNIPER, x + 1, 36, -4, -1.2f, 1.2f, -.05f, .32f, 1.12f, hit);
-        model(CANNON, x - 17 + fmaxf(e.recoil, 0) * 45, 53, 24, 1, 1, nextAttack(e) == ARTILLERY ? -.38f : .16f, .34f,
+        bool high = nextAttack(e) == ARTILLERY || nextAttack(e) == CARPET || game.follow.left;
+        model(CANNON, x - 17 + fmaxf(e.recoil, 0) * 45, 53, 24, 1, 1, high ? -.38f : .16f, .34f,
               1.2f, hit);
     }
     else if (e.type == OVERLORD)
@@ -563,6 +564,22 @@ static void drawCast(void)
 static void bossSignals(Enemy e)
 {
     int x = e.x - cam, y = FLOOR_Y - center(e) - bump;
+    FollowUp f = game.follow;
+    if (f.left && f.attack == CARPET)
+    {
+        for (int j = 0; j < f.left; j++)
+        {
+            int mark = f.target - cam - 68 * j;
+            DrawRectangle(mark - 31, 222, 62, 3, Fade(AMBER, .85f - j * .2f));
+            label("<", mark, 210, 1, AMBER, true);
+        }
+    }
+    if (f.left && f.attack == AFTERSHOCK && f.delay < .78f)
+    {
+        label("HIGH BEAM", limit(x, 58, 462), y - 70, 1, AMBER, true);
+        for (int j = x - 30; j > 0; j -= 11)
+            DrawRectangle(j, FLOOR_Y - 33, 7, 2, Fade(RED, .86f));
+    }
     if (e.open > 0)
     {
         int r = 9 + 2 * sinf(27 * game.time);
@@ -575,16 +592,26 @@ static void bossSignals(Enemy e)
     if (e.fire > .85f)
         return;
     Attack attack = nextAttack(e);
-    static const char *names[] = {"SLAM", "BURST", "HIGH BEAM", "CHARGE", "MORTARS", "CROSSFIRE", "SKY STRIKE"};
+    static const char *names[] = {"SLAM", "BURST", "HIGH BEAM", "CHARGE", "MORTARS", "CROSSFIRE", "SKY STRIKE",
+                                  "SLAM + BEAM", "LASER SWEEP", "MORTAR RUN", "SKY + BURST"};
     int tx = limit(x, 58, 462);
     label(names[attack], tx, y - 70, 1, AMBER, true);
     DrawRectangle(tx - 26, y - 57, 52, 4, INK);
     DrawRectangle(tx - 25, y - 56, 50 * (1 - e.fire / .85f), 2, ORANGE);
-    if (attack == STOMP || attack == SIGHT)
+    if (attack == STOMP || attack == SIGHT || attack == AFTERSHOCK)
     {
-        int line = FLOOR_Y - (attack == STOMP ? 10 : 33);
+        int line = FLOOR_Y - (attack == SIGHT ? 33 : 10);
         for (int j = x - 30; j > 0; j -= 11)
             DrawRectangle(j, line, 7, 2, Fade(RED, .86f));
+    }
+    if (attack == SWEEP)
+    {
+        for (int j = 0; j < x - 35; j += 12)
+        {
+            DrawRectangle(j, FLOOR_Y - 118, 7, 2, RED);
+            DrawRectangle(j, FLOOR_Y - 27, 7, 2, RED);
+        }
+        label("DUCK", 256, 150, 1, AMBER, true);
     }
     if (attack == RUSH)
         for (int j = 0; j < 5; j++)
@@ -697,6 +724,18 @@ static void ordnance(Shot s)
             DrawRectangle(x - 16, 0, 32, 225, ORANGE);
             DrawRectangle(x - 9, 0, 18, 225, CREAM);
         }
+    }
+    else if (s.kind == SWEEP_BEAM)
+    {
+        DrawRectangle(0, y - 10, x, 20, Fade(RED, .26f));
+        DrawRectangle(0, y - 4, x, 9, RED);
+        DrawRectangle(0, y - 2, x, 5, ORANGE);
+        DrawRectangle(0, y - 1, x, 2, WHITE);
+        for (int j = 0; j < x; j += 23)
+            DrawRectangle(j, y + sinf(game.time * 48 + j) * 7, 9, 1, AMBER);
+        DrawCircle(x, y, 13, MAROON);
+        DrawCircle(x, y, 10, ORANGE);
+        DrawCircle(x, y, 6, CREAM);
     }
     else if (s.kind == BOMB || s.kind == ROLL_BOMB)
     {

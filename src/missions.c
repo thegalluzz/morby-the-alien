@@ -150,12 +150,12 @@ Attack nextAttack(Enemy e)
     // The preview and the actual strike read the same sequence. Leave a
     // recovery after each heavy attack so the player can punish it.
     static const Attack attacks[][6] = {
-        {STOMP, SIGHT, RUSH, STOMP, BARRAGE, SIGHT},
-        {SIGHT, ORBITAL, STOMP, SIGHT, RUSH, CROSS_FIRE},
-        {ARTILLERY, SIGHT, STOMP, ARTILLERY, BARRAGE, RUSH},
+        {STOMP, SIGHT, RUSH, AFTERSHOCK, BARRAGE, SIGHT},
+        {SIGHT, ORBITAL, SWEEP, STOMP, RUSH, CROSS_FIRE},
+        {ARTILLERY, SIGHT, CARPET, STOMP, BARRAGE, RUSH},
         {RUSH, BARRAGE, STOMP, RUSH, SIGHT, BARRAGE},
         {ARTILLERY, CROSS_FIRE, SIGHT, ARTILLERY, STOMP, CROSS_FIRE},
-        {STOMP, ORBITAL, ARTILLERY, CROSS_FIRE, RUSH, SIGHT}
+        {STORM, AFTERSHOCK, RUSH, ARTILLERY, STORM, SIGHT}
     };
     return attacks[e.type - WARDEN + e.phase][e.cycle % 6];
 }

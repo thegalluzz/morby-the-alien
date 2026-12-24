@@ -226,6 +226,7 @@ void strike(Enemy *e, int amount)
     }
     if (chief)
     {
+        game.follow.left = 0;
         for (int i = 0; i < SHOTS; i++)
             if (hostile(game.shots[i].kind))
                 game.shots[i].live = false;
@@ -342,6 +343,38 @@ static void volley(Enemy *e, float angle, float speed, int spread)
     cueAt(plasma ? ZAP : e->type >= WARDEN ? CANNON_FIRE : RIFLE, e->x);
 }
 
+static void highBeam(Enemy *e)
+{
+    for (int i = 0; i < 4; i++)
+        shoot(e->x - 28 + i * 36, 33, -265, 0, BEAM);
+    cueAt(ZAP, e->x);
+}
+
+// Each follow-up has a fixed target and timing. Store it with the fight so
+// pause, checkpoint restore and phase changes don't leave a second attack armed.
+static void followUp(Enemy *e, float dt)
+{
+    FollowUp *f = &game.follow;
+    if (!f->left)
+        return;
+    f->delay -= dt;
+    if (f->delay > 0)
+        return;
+    f->left--;
+    if (f->attack == AFTERSHOCK)
+        highBeam(e);
+    else if (f->attack == CARPET)
+    {
+        lob(e, f->target);
+        f->target -= 68;
+        f->delay += .34f;
+    }
+    else if (f->attack == STORM)
+        volley(e, atan2f(23 - center(*e), fmaxf(1, e->x - f->target)), 190, 1);
+    if (!f->left)
+        e->open = .8f;
+}
+
 static void bossAttack(Enemy *e, float aim)
 {
     Attack attack = nextAttack(*e);
@@ -350,15 +383,26 @@ static void bossAttack(Enemy *e, float aim)
     e->fire = fast ? 1.65f : 2.12f;
     switch (attack)
     {
+    case AFTERSHOCK:
     case STOMP:
         blast(e->x - 32, 9, false);
         shoot(e->x - 36, 10, -213, 0, SHOCK);
-        e->open = 1.05f;
+        if (attack == AFTERSHOCK)
+        {
+            game.follow = (FollowUp){attack, 1.12f, 0, 1};
+            e->fire += .95f;
+        }
+        else
+            e->open = 1.05f;
         break;
     case SIGHT:
-        for (int i = 0; i < 4; i++)
-            shoot(e->x - 28 + i * 36, 33, -265, 0, BEAM);
+        highBeam(e);
+        break;
+    case SWEEP:
+        shoot(e->x - 12, 118, 0, 0, SWEEP_BEAM);
         cueAt(ZAP, e->x);
+        game.follow = (FollowUp){attack, 1.32f, 0, 1};
+        e->fire += 1.15f;
         break;
     case RUSH:
         e->rush = 1;
@@ -371,6 +415,11 @@ static void bossAttack(Enemy *e, float aim)
         lob(e, game.hero.x + 78);
         e->open = .95f;
         break;
+    case CARPET:
+        lob(e, game.hero.x + 68);
+        game.follow = (FollowUp){attack, .34f, game.hero.x, 3};
+        e->fire += .95f;
+        break;
     case BARRAGE:
         volley(e, aim, 163 + e->phase * 10, 1);
         break;
@@ -378,7 +427,14 @@ static void bossAttack(Enemy *e, float aim)
         volley(e, aim, 171, 0);
         lob(e, game.hero.x + 83);
         break;
+    case STORM:
     case ORBITAL:
+        if (attack == STORM)
+        {
+            // The column pins the original position while Vark fires a fan across it.
+            game.follow = (FollowUp){attack, .58f, game.hero.x, 1};
+            e->fire += .65f;
+        }
         shoot(game.hero.x, 1, 0, 0, COLUMN);
         cueAt(TRACTOR, game.hero.x);
         break;
@@ -409,12 +465,14 @@ static void moveBoss(Enemy *e, float dt)
             e->fire = 1.35f;
             e->cycle = 0;
             e->rush = e->open = 0;
+            game.follow.left = 0;
             blast(e->x, 38, true);
             cue(BOSS_CALL);
             tell(phase == 1 ? "VARK AIRBORNE   AIM HIGH" : "LAST STAND   WATCH THE VENTS");
         }
         e->y = phase == 1 ? 48 + 28 * sinf(2.1f * t) : 0;
     }
+    followUp(e, dt);
     if (e->fire <= .85f && e->fire + dt > .85f)
         cueAt(LOCK_ON, e->x);
 }

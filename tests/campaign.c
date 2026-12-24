@@ -272,6 +272,66 @@ static void checkHeavyWeapons(void)
     assert(!liveShots(SEEKER) && !pack[0].hp && !pack[1].hp && !pack[2].hp);
 }
 
+static void setUpAttack(Stage stage, Attack attack)
+{
+    startStage(stage, 0);
+    for (int i = 0; i < mission()->count - 1; i++)
+        game.foes[i].hp = 0;
+    game.relays = 2;
+    game.hero.x = boss()->home - 250;
+    game.cam = game.hero.x - 155;
+    if (stage == INFERNO)
+    {
+        boss()->phase = 2;
+        boss()->hp = mission()->bossHP / 3;
+    }
+    while (boss()->cycle < 6 && nextAttack(*boss()) != attack)
+        boss()->cycle++;
+    assert(nextAttack(*boss()) == attack);
+    boss()->fire = step;
+    tick((Input){0}, step);
+}
+
+static void checkBossAttacks(void)
+{
+    setUpAttack(FLOODGATE, AFTERSHOCK);
+    assert(liveShots(SHOCK) == 1 && !liveShots(BEAM));
+    game.mode = PAUSE;
+    float delay = game.follow.delay;
+    tick((Input){0}, step);
+    assert(game.follow.delay == delay);
+    game.mode = PLAY;
+    for (int i = 0; i < 145; i++)
+        tick((Input){.jump = i == 74}, step);
+    assert(liveShots(BEAM) == 4 && boss()->open > 0);
+    for (int i = 0; i < 155; i++)
+        tick((Input){.duck = true}, step);
+    assert(game.hero.hp == ARMOR);
+
+    for (int duck = 0; duck < 2; duck++)
+    {
+        setUpAttack(STARBASE, SWEEP);
+        assert(liveShots(SWEEP_BEAM) == 1);
+        for (int i = 0; i < 172; i++)
+            tick((Input){.duck = duck}, step);
+        assert(!liveShots(SWEEP_BEAM) && game.hero.hp == (duck ? ARMOR : ARMOR - 1));
+    }
+
+    setUpAttack(BONEYARD, CARPET);
+    assert(liveShots(SHELL) == 1 && game.follow.left == 3);
+    for (int i = 0; i < 95; i++)
+        tick((Input){.dir = 1}, step);
+    assert(liveShots(SHELL) == 3 && game.follow.left == 1);
+    strike(boss(), boss()->hp);
+    assert(!game.follow.left && !liveShots(SHELL));
+
+    setUpAttack(INFERNO, STORM);
+    assert(liveShots(COLUMN) && !liveShots(HOT));
+    for (int i = 0; i < 80; i++)
+        tick((Input){.dir = -1}, step);
+    assert(liveShots(COLUMN) && liveShots(HOT) == 3);
+}
+
 // React to visible threats using ordinary controls. No teleportation, time
 // skips, invulnerability or changes to enemy behaviour during a run.
 static Input fight(bool grenades)
@@ -330,7 +390,9 @@ static Input fight(bool grenades)
         if (!s.live || !hostile(s.kind))
             continue;
         float d = (s.x - p.x) * (s.vx < 0 ? 1 : -1);
-        if (s.kind == COLUMN)
+        if (s.kind == SWEEP_BEAM)
+            in.duck = true;
+        else if (s.kind == COLUMN)
         {
             if (s.age > .22f)
                 in.dir = p.x > s.x - 58 ? -1 : 0;
@@ -486,6 +548,7 @@ int main(void)
     checkGear();
     checkSpecialists();
     checkHeavyWeapons();
+    checkBossAttacks();
     checkArenaRetry();
     for (int i = 0; i < STAGES; i++)
         checkBalance(i);

@@ -87,8 +87,15 @@ typedef enum
 } Hint;
 typedef enum
 {
-    STOMP, BARRAGE, SIGHT, RUSH, ARTILLERY, CROSS_FIRE, ORBITAL
+    STOMP, BARRAGE, SIGHT, RUSH, ARTILLERY, CROSS_FIRE, ORBITAL,
+    AFTERSHOCK, SWEEP, CARPET, STORM
 } Attack;
+typedef struct
+{
+    Attack attack;
+    float delay, target;
+    int left;
+} FollowUp;
 typedef enum
 {
     REGULAR, LOW_BURST, STRAFE, TWIN_MORTAR, REAR_DROP
@@ -128,6 +135,7 @@ typedef enum
     SHOCK,
     BEAM,
     CHARGE,
+    SWEEP_BEAM,
     COLUMN
 } ShotKind;
 typedef enum
@@ -257,6 +265,7 @@ typedef struct
     unsigned shown;
     float hintTime, pickupTime, blastTime, blastX, blastY;
     Gear pickup;
+    FollowUp follow;
     Arc arcs[3];
     Pilot hero;
     Enemy foes[FOES];
@@ -291,7 +300,8 @@ static inline bool kneeling(Enemy e)
 static inline bool buried(Enemy e) { return e.type == BURROWER && e.fire > .4f; }
 static inline bool hostile(ShotKind kind)
 {
-    return kind == HOT || kind == SHELL || kind == SHOCK || kind == BEAM || kind == COLUMN || kind == CHARGE;
+    return kind == HOT || kind == SHELL || kind == SHOCK || kind == BEAM || kind == COLUMN ||
+           kind == CHARGE || kind == SWEEP_BEAM;
 }
 static inline bool elevated(EnemyKind kind) { return flying(kind) || kind == LASER || kind == LOOKOUT; }
 extern const char *gearNames[];
