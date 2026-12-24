@@ -141,6 +141,11 @@ static void linkJoint(Pilot p, ModelId id, float u, float v, float x, float y, f
 static void morby(Pilot p, bool repairing)
 {
     Pose a = pose(p);
+    if (p.slide > 0)
+    {
+        a.x -= 9;
+        a.y += 8;
+    }
     float t = game.time;
     bool rig = game.gear == RIG && !repairing;
     if (rig)
@@ -155,7 +160,7 @@ static void morby(Pilot p, bool repairing)
         if (p.slide > 0)
         {
             step = 0;
-            foot = s < 0 ? 23 : -5;
+            foot = s < 0 ? 26 : -5;
             knee = s < 0 ? 12 : 7;
             bend = s < 0 ? 5 : 12;
         }
@@ -683,20 +688,30 @@ static void warning(Enemy e)
         label("!", x, 166 - e.y, 1, AMBER, true);
 }
 
-static void jetFlame(Shot s, int x, int y)
+// Paint the outline of the entire stream first, so neighboring pulses blend
+// into a single flame. Heat rises from the longer strip of burning ground.
+static void jetFlame(Shot s, int layer)
 {
     bool low = s.kind == FIRE_LINE;
-    float u = s.age / (low ? .66f : .31f);
-    for (int j = 0; j < 6; j++)
+    for (int j = 0; j < 9; j++)
     {
-        float trail = fminf(s.age, j * (low ? .028f : .017f));
-        float flicker = sinf(game.time * 59 + 13 * u + j * 2.2f);
-        float r = low ? 6 + 2 * flicker : 4 + 8 * u + 2 * flicker;
-        int cx = x - s.vx * trail, cy = y + s.vy * trail - (low ? r - 4 : 4 * u * flicker);
-        DrawCircle(cx, cy, r + 2, Fade(MAROON, .65f));
-        DrawCircle(cx, cy, r, u > .8f ? RED : ORANGE);
-        DrawCircle(cx, cy + 1, r * .65f, u > .52f ? AMBER : CREAM);
-        DrawRectangle(cx + 2 * flicker, cy - r * 2, 2, 3, AMBER);
+        float trail = j * (low ? .025f : .012f);
+        if (trail > s.age)
+            break;
+        float u = (s.age - trail) / (low ? .66f : .31f);
+        float flicker = sinf(game.time * 35 + 17 * u + 2.3f * j);
+        int x = s.x - cam - s.vx * trail;
+        int y = FLOOR_Y - s.y - bump + s.vy * trail;
+        float r = low ? 7 : 4 + 7 * u + 2 * flicker;
+        y -= low ? 1 : u * (4 + 4 * flicker);
+        Color color = layer == 0 ? (Color){196, 44, 14, 255} : layer == 1 ? ORANGE : u > .64f ? AMBER : CREAM;
+        float radius = r * (1 - .28f * layer);
+        DrawCircle(x, y, radius, color);
+        float h = (low ? 20 : r * 1.4f) * (1 + flicker * .45f) * (1 - .31f * layer);
+        DrawTriangle((Vector2){x - radius, y}, (Vector2){x + radius, y},
+                     (Vector2){x + flicker * 7, y - h}, color);
+        if (!layer && flicker > .48f)
+            DrawRectangle(x + 6, y - h - 3, 2, 2, AMBER);
     }
 }
 
@@ -752,8 +767,6 @@ static void ordnance(Shot s)
         DrawCircle(fx, fy, 4, Fade(ORANGE, .62f));
         DrawCircle(fx, fy, 2, CREAM);
     }
-    else if (s.kind == FLAME || s.kind == FIRE_LINE)
-        jetFlame(s, x, y);
     else if (s.kind == ROCKET || s.kind == SEEKER)
     {
         bool guided = s.kind == SEEKER;
@@ -761,10 +774,15 @@ static void ordnance(Shot s)
         float k = size / hypotf(s.vx, s.vy);
         Vector2 nose = {x, y}, tail = {x - s.vx * k * 15, y + s.vy * k * 15};
         Vector2 plume = {x - s.vx * k * 30, y + s.vy * k * 30};
+        for (int j = 3; j < 8 && s.age > j * .018f; j++)
+            DrawCircle(x - s.vx * j * .019f, y + s.vy * j * .019f - j, (j + 1) * size,
+                       Fade(GRAY, .72f - j * .09f));
         DrawLineEx(tail, plume, 6 * size, guided ? SKYBLUE : ORANGE);
         DrawLineEx(tail, plume, 3 * size, CREAM);
         DrawLineEx(nose, tail, 9 * size, INK);
         DrawLineEx(nose, tail, 5 * size, LIGHTGRAY);
+        DrawLineEx((Vector2){tail.x + s.vy * k * 5, tail.y + s.vx * k * 5},
+                   (Vector2){tail.x - s.vy * k * 5, tail.y - s.vx * k * 5}, 4 * size, DARKGRAY);
         DrawCircleV(nose, 4 * size, guided ? MINT : RED);
         DrawCircleV(tail, 4 * size, AMBER);
         if (guided && s.target >= 0)
@@ -952,8 +970,12 @@ static void effects(void)
             }
         }
         weaponEffects();
+        for (int layer = 0; layer < 3; layer++)
+            for (int i = 0; i < SHOTS; i++)
+                if (game.shots[i].live && (game.shots[i].kind == FLAME || game.shots[i].kind == FIRE_LINE))
+                    jetFlame(game.shots[i], layer);
         for (int i = 0; i < SHOTS; i++)
-            if (game.shots[i].live)
+            if (game.shots[i].live && game.shots[i].kind != FLAME && game.shots[i].kind != FIRE_LINE)
                 ordnance(game.shots[i]);
         if (game.hero.recoil > .024f)
         {

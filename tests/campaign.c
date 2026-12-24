@@ -249,6 +249,18 @@ static void checkHeavyWeapons(void)
     for (int i = 0; i < 90; i++)
         projectiles(step);
     assert(pack[0].hp == 0 && pack[1].hp == 0 && pack[2].hp == 1);
+    // A fresh target can step into the flame behind its leading edge.
+    pack[0].hp = 5;
+    pack[0].x = 220;
+    assert(shoot(151, 7, 235, 0, FIRE_LINE));
+    for (int i = 0; i < 50; i++)
+        projectiles(step);
+    assert(pack[0].hp == 3);
+    pack[1].hp = 5;
+    pack[1].x = 220;
+    for (int i = 0; i < 40; i++)
+        projectiles(step);
+    assert(pack[0].hp == 3 && pack[1].hp == 3);
 
     startStage(FLOODGATE, 0);
     game.crates[0] = (Crate){game.hero.x, 0, LAUNCHER};

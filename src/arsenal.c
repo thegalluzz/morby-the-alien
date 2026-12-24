@@ -260,14 +260,14 @@ void armPilot(Input in, float dt)
     aim(in);
     if (in.bomb)
         grenade(in);
-    if (!(in.fire || in.mouse) || p->fire > 0 || (game.gear != RIG && melee(p)))
-        return;
-
     Gear gun = game.gear;
     bool ground = gun == FLAMER && p->duck && game.ammo >= 2;
-    bool guided = gun == LAUNCHER && game.ammo >= 3 && (in.up || p->aim > .5f);
     if (ground)
         p->aim = -.21f;
+    if (!(in.fire || in.mouse) || p->fire > 0 || (gun != RIG && melee(p)))
+        return;
+
+    bool guided = gun == LAUNCHER && game.ammo >= 3 && (in.up || p->aim > .5f);
     p->recoil = gun == FLAMER ? .036f : .09f;
     Pose a = pose(*p);
     bool fired = false;
@@ -372,8 +372,15 @@ static void chain(Enemy *source)
 
 static bool overlap(const Shot *s, float x, float y, float w, float h)
 {
-    // Include the segment from shoulder to muzzle on the very first step.
     float dx = s->x - x, dy = s->y - y;
+    if (s->kind == FIRE_LINE)
+    {
+        // The narrow strip of burning floor can catch someone stepping into it.
+        // The per-target mask still limits each pulse to one hit.
+        float trail = s->vx * fminf(.2f, s->age);
+        dx -= limit(dx, fminf(0, trail), fmaxf(0, trail));
+    }
+    // Include the segment from shoulder to muzzle on the very first step.
     if (s->kind != BOMB && s->kind != ROLL_BOMB && s->age < .01f)
     {
         float speed = hypotf(s->vx, s->vy);

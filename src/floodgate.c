@@ -271,7 +271,7 @@ static void moveHero(Input in, float dt)
             p->slide = .32f;
             p->slideCooldown = 1.15f;
             p->kicked = false;
-            p->aim = p->jump = p->slash = 0;
+            p->aim = p->jump = p->slash = p->recoil = 0;
             spray(p->x, 3, 5, CHIP);
             cue(SERVO_DASH);
         }
