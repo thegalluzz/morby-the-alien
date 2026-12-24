@@ -226,6 +226,25 @@ static void checkSpecialists(void)
     for (int i = 0; i < 130; i++)
         tick((Input){.duck = true}, step);
     assert(game.foes[0].cycle == 2 && game.hero.hp == ARMOR - 1);
+
+    startStage(FLOODGATE, 0);
+    game.notice = 0;
+    game.foes[0] = (Enemy){.type = MARINE, .tactic = LOW_BURST, .x = 345, .hp = 4, .fire = .6f};
+    assert(shoot(318, 26, 453, 0, PULSE));
+    for (int i = 0; i < 144 && !game.hint; i++)
+        tick((Input){0}, step);
+    assert(game.hint == LOW_HINT && liveShots(HOT) == 2 && game.foes[0].hp == 4);
+    for (int i = 0; i < 125; i++)
+        tick((Input){.jump = i == 0}, step);
+    assert(game.hero.hp == ARMOR && !game.hero.y);
+
+    startStage(FLOODGATE, 0);
+    game.foes[0] = (Enemy){.type = MORTAR, .tactic = TWIN_MORTAR, .x = 356, .hp = 6, .fire = step};
+    tick((Input){0}, step);
+    assert(liveShots(SHELL) == 1);
+    for (int i = 0; i < 60; i++)
+        tick((Input){.dir = 1}, step);
+    assert(liveShots(SHELL) == 2 && game.foes[0].fire > 2);
 }
 
 static void checkHeavyWeapons(void)
@@ -282,6 +301,21 @@ static void checkHeavyWeapons(void)
     for (int i = 0; i < 170; i++)
         projectiles(step);
     assert(!liveShots(SEEKER) && !pack[0].hp && !pack[1].hp && !pack[2].hp);
+
+    // Hidden reserves, buried beasts and targets behind Morby are ineligible.
+    // Exposing them after launch must not redirect an unguided salvo.
+    startStage(FLOODGATE, 0);
+    pack[0] = (Enemy){.type = MARINE, .tactic = REAR_DROP, .x = 268, .y = FLOOR_Y, .hp = 4};
+    pack[1] = (Enemy){.type = BURROWER, .x = 356, .fire = 1, .hp = 3};
+    pack[2] = (Enemy){.type = DRONE, .x = 60, .y = 120, .hp = 2};
+    game.gear = LAUNCHER;
+    game.ammo = 3;
+    armPilot((Input){.up = true, .fire = true}, step);
+    pack[0].y = 100;
+    for (int i = 0; i < 15; i++)
+        projectiles(step);
+    for (int i = 0; i < 3; i++)
+        assert(game.shots[i].live && game.shots[i].target == -1 && game.shots[i].vx > 0);
 }
 
 static void setUpAttack(Stage stage, Attack attack)
@@ -469,6 +503,7 @@ static void checkArenaRetry(void)
     retryBoss();
     assert(game.mode == PLAY && game.remaining > time && game.score > game.entryScore);
     assert(game.relays == 2 && boss()->hp == mission()->bossHP);
+    assert(!game.follow.left && !liveShots(SWEEP_BEAM));
     int score = game.score, bombs = game.bombs;
     time = game.remaining;
     tick((Input){.bomb = true}, step);

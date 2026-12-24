@@ -171,13 +171,21 @@ static Hint opportunity(void)
             return RUN_HINT;
         if (p.x > 140 && p.x < game.crates[0].x && game.crates[0].hp && p.fire <= 0)
             return FIRE_HINT;
-        // A jump clears a wave for about 0.8 seconds. Follow the projectile
-        // even if the player shoots the mine that released it.
-        if (p.y == 0 && (game.hint == JUMP_HINT || !(game.shown & (1u << JUMP_HINT))))
+        // A jump clears about 0.8 seconds of fire. Wait for the rounds to
+        // approach so an immediate jump clears both, even if the gunner died.
+        if (!p.y)
             for (int i = 0; i < SHOTS; i++)
             {
                 Shot s = game.shots[i];
-                if (s.live && s.kind == SHOCK && s.vx < 0 && s.x > p.x && s.x - p.x < (p.walk ? 250 : 155))
+                if (!s.live || s.vx >= 0 || s.x <= p.x)
+                    continue;
+                float d = s.x - p.x;
+                if (s.kind == HOT && !s.vy && s.y < 19 && d < (p.walk ? 215 : 134))
+                    return LOW_HINT;
+                if (s.kind == CHARGE && !p.duck)
+                    return CHARGE_HINT;
+                if (s.kind == SHOCK && d < (p.walk ? 250 : 155) &&
+                    (game.hint == JUMP_HINT || !(game.shown & (1u << JUMP_HINT))))
                     return JUMP_HINT;
             }
         if (boss()->hp > 0 && boss()->open > 0)
@@ -199,8 +207,6 @@ static Hint opportunity(void)
                 return DIVE_HINT;
             if (e.type == SAPPER && !p.duck)
                 return CHARGE_HINT;
-            if (e.tactic == LOW_BURST && !p.y)
-                return LOW_HINT;
             if (e.type == NEST && p.throwing <= 0 && !p.duck)
                 return GRENADE_HINT;
             if (e.type == ROLLER && !p.y && !p.duck && p.walk && e.fire < .21f && d < 254)

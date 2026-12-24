@@ -106,6 +106,12 @@ static void grenade(Input in)
     cue(THROW);
 }
 
+// A rappelling squad can be waiting above the screen in the same X range.
+static bool inView(Enemy e)
+{
+    return e.x >= game.cam && e.x <= game.cam + WIDTH && center(e) <= FLOOR_Y;
+}
+
 static void aim(Input in)
 {
     Pilot *p = &game.hero;
@@ -140,7 +146,7 @@ static void aim(Input in)
     {
         Enemy *e = &game.foes[i];
         float d = (e->x - p->x) * p->dir;
-        if (e->hp <= 0 || buried(*e) || center(*e) > FLOOR_Y || d <= 0 || d >= nearest)
+        if (e->hp <= 0 || d <= 0 || d >= nearest || buried(*e) || !inView(*e))
             continue;
         float angle = atan2f(center(*e) - y, fmaxf(1, d - 7));
         if (p->aim == 0 && (elevated(e->type) || e->type == NEST || e->type == ROLLER || kneeling(*e) || p->duck))
@@ -211,8 +217,7 @@ static bool salvo(Pilot *p, Pose a)
         for (int j = 0; j < mission()->count; j++)
         {
             Enemy e = game.foes[j];
-            if (e.hp <= 0 || buried(e) || e.x < game.cam || e.x > game.cam + WIDTH ||
-                center(e) > FLOOR_Y || (e.x - p->x) * p->dir < 0)
+            if (e.hp <= 0 || buried(e) || !inView(e) || (e.x - p->x) * p->dir < 0)
                 continue;
             float cost = fabsf(e.x - p->x) + (locked[j] ? 700 : 0) - (elevated(e.type) ? 120 : 0);
             if (cost < best)
@@ -233,7 +238,7 @@ static void guide(Shot *s, float dt)
         return;
     Enemy e = game.foes[s->target];
     float dx = e.x - s->x, dy = center(e) - s->y;
-    if (e.hp <= 0 || buried(e) || e.x < game.cam || e.x > game.cam + WIDTH || dx * s->vx < 0)
+    if (e.hp <= 0 || buried(e) || !inView(e) || dx * s->vx < 0)
     {
         s->target = -1;
         return;
@@ -317,7 +322,7 @@ static void detonate(Shot *s, Enemy *direct)
     for (int j = 0; j < mission()->count; j++)
     {
         Enemy *e = &game.foes[j];
-        if (e->hp <= 0 || e->x < game.cam || e->x > game.cam + WIDTH ||
+        if (e->hp <= 0 || !inView(*e) ||
             (e != direct && hypotf(s->x - e->x, s->y - center(*e)) > radius))
             continue;
         strike(e, e->type >= WARDEN ? bossDamage : damage);
@@ -352,7 +357,7 @@ static void chain(Enemy *source)
         for (int j = 0; j < mission()->count; j++)
         {
             Enemy *e = &game.foes[j];
-            if (e->hp <= 0 || buried(*e) || e->x > game.cam + WIDTH || e->x < game.cam ||
+            if (e->hp <= 0 || buried(*e) || !inView(*e) ||
                 e == path[0] || e == path[1] || e == path[2])
                 continue;
             float d = hypotf(source->x - e->x, center(*source) - center(*e));
@@ -434,7 +439,7 @@ static void friendlyShot(Shot *s, float dt)
     for (int j = 0; j < mission()->count; j++)
     {
         Enemy *e = &game.foes[j];
-        if (e->hp <= 0 || buried(*e) || e->x > game.cam + WIDTH || e->x < game.cam ||
+        if (e->hp <= 0 || buried(*e) || !inView(*e) ||
             (s->pierced[j / 32] & (1u << (j % 32))))
             continue;
         bool big = e->type >= WARDEN && e->type != OVERLORD;

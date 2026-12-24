@@ -77,12 +77,12 @@ static void resetStage(Stage stage, int score, Mode mode)
                                            : type == ROLLER ? .98f
                                            : type == LASER ? 1.65f
                                            : type == RIFLEMAN ? .78f
+                                           : spawn.tactic == TWIN_MORTAR ? .34f
                                            : type == MORTAR ? .44f
                                            : spawn.tactic == REAR_DROP ? .31f
                                            : spawn.tactic == LOW_BURST ? 1.03f
                                            : spawn.tactic == STRAFE ? .52f
                                            : type == SAPPER ? .64f
-                                           : spawn.tactic == TWIN_MORTAR ? .34f
                                            : type == JETPACK ? 1.08f
                                            : type == MARINE ? .66f
                                            : type >= WARDEN ? 1.95f

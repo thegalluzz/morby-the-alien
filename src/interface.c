@@ -742,7 +742,10 @@ static void fieldPrompt(void)
     case DUCK_HINT: key = touch ? "DUCK" : "S"; action = "DUCK UNDER THE BEAM"; break;
     case DIVE_HINT: key = touch ? "DUCK" : "S"; action = "DUCK UNDER THE RAIDER"; break;
     case CHARGE_HINT: key = touch ? "DUCK + FIRE" : "S + J"; action = "SHOOT THE CHARGE"; break;
-    case LOW_HINT: key = touch ? "JUMP" : "SPACE"; action = "JUMP THE LOW BURST"; break;
+    case LOW_HINT:
+        key = touch ? "JUMP" : "SPACE";
+        action = game.hero.duck ? "STAND AND JUMP" : "JUMP THE LOW BURST";
+        break;
     case LASER_HINT: key = touch ? "DRAG FIRE UP" : "AIM HIGH"; action = "BREAK THE EMITTER"; break;
     case SCOPE_HINT: key = touch ? "DRAG FIRE UP" : "AIM HIGH"; action = "SNIPER ON THE PERCH"; break;
     case VENT_HINT: key = touch ? "JUMP" : "SPACE"; action = "JUMP THE FIRE VENTS"; break;
