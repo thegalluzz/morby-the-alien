@@ -922,6 +922,8 @@ void drawUI(void)
             strip();
         else
             label("DRAG FIRE TO AIM   /   TAP BOMB TO THROW", 256, 199, 1, CREAM, true);
+        label(touch ? "DUCK + JUMP   SLIDE     DUCK + BOMB   ROLL OR DROP"
+                    : "DOWN + SPACE   SLIDE     DOWN + E   ROLL OR DROP", 256, 220, 1, MINT, true);
         break;
     case LOST:
         button(skip, "MENU", false);

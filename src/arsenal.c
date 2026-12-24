@@ -71,15 +71,23 @@ static void grenade(Input in)
     }
     if (in.lob)
         p->dir = in.lobX + game.cam < p->x ? -1 : 1;
-    float reach = in.lob ? limit(fabsf(in.lobX + game.cam - p->x), 48, 340) : grenadeRange();
-    float height = p->y + (p->duck ? 25 : 36);
-    float speed = 155, flight = (speed + sqrtf(speed * speed + 920 * height)) / 460;
-    if (shoot(p->x + 12 * p->dir, height, p->dir * (reach - 12) / flight, speed, BOMB))
+    bool fired;
+    if (in.duck && !in.lob)
+        fired = p->y > 0 ? shoot(p->x, p->y + 6, 0, -126, BOMB)
+                         : shoot(p->x + 12 * p->dir, 7, p->dir * 248, 0, ROLL_BOMB);
+    else
     {
-        p->throwing = .34f;
-        game.bombs--;
-        cue(THROW);
+        float reach = in.lob ? limit(fabsf(in.lobX + game.cam - p->x), 48, 340) : grenadeRange();
+        float height = p->y + (p->duck ? 25 : 36);
+        float speed = 155, flight = (speed + sqrtf(speed * speed + 920 * height)) / 460;
+        fired = shoot(p->x + 12 * p->dir, height, p->dir * (reach - 12) / flight, speed, BOMB);
     }
+    if (!fired)
+        return;
+    p->underhand = in.duck && !in.lob;
+    p->throwing = .34f;
+    game.bombs--;
+    cue(THROW);
 }
 
 static void aim(Input in)
@@ -135,20 +143,36 @@ static void aim(Input in)
 
 static bool melee(Pilot *p)
 {
+    bool kick = p->slide > 0;
+    if (kick && p->kicked)
+        return false;
     for (int i = 0; i < mission()->count; i++)
     {
         Enemy *e = &game.foes[i];
         float dx = (e->x - p->x) * p->dir;
-        if (e->hp <= 0 || dx < -3 || dx > 38 || fabsf(center(*e) - p->y - 22) > 24)
+        if (e->hp <= 0 || !infantry(e->type) || dx < -3 || dx > (kick ? 30 : 38) ||
+            fabsf(center(*e) - p->y - (kick ? 8 : 22)) > 24)
             continue;
-        if (e->type == GUARD || e->type == MARINE || e->type == RIFLEMAN ||
-            e->type == CREW || e->type == LOOKOUT || e->type == IMMORTAL)
+        if (kick)
         {
-            p->fire = p->slash = .22f;
-            strike(e, 8);
-            cue(KNIFE);
-            return true;
+            p->kicked = true;
+            strike(e, 4);
+            if (e->hp > 0)
+                p->slide = 0;
         }
+        else
+        {
+            // Hold fire to chain a cut, backhand and thrust. A missed beat resets the chain.
+            p->combo = p->comboTime > 0 ? p->combo % 3 + 1 : 1;
+            p->comboTime = .55f;
+            p->slash = .17f;
+            p->fire = p->combo == 3 ? .32f : p->slash;
+            strike(e, p->combo == 3 ? 5 : p->combo == 2 ? 2 : 3);
+        }
+        if (e->hp > 0 && e->type != LOOKOUT)
+            e->x = limit(e->x + p->dir * (kick ? 40 : limit(34 - dx, 0, 16)), 20, mission()->exitX);
+        cue(KNIFE);
+        return true;
     }
     return false;
 }
@@ -158,6 +182,12 @@ void armPilot(Input in, float dt)
     Pilot *p = &game.hero;
     p->throwing -= dt;
     p->slash -= dt;
+    p->comboTime -= dt;
+    if (p->slide > 0)
+    {
+        melee(p);
+        return;
+    }
     aim(in);
     if (in.bomb)
         grenade(in);
@@ -249,7 +279,7 @@ static bool overlap(const Shot *s, float x, float y, float w, float h)
 {
     // Include the segment from shoulder to muzzle on the very first step.
     float dx = s->x - x, dy = s->y - y;
-    if (s->kind != BOMB && s->age < .01f)
+    if (s->kind != BOMB && s->kind != ROLL_BOMB && s->age < .01f)
     {
         float speed = hypotf(s->vx, s->vy);
         float lead = limit((dx * s->vx + dy * s->vy) / speed, 0, 42) / speed;
@@ -261,12 +291,13 @@ static bool overlap(const Shot *s, float x, float y, float w, float h)
 
 static void friendlyShot(Shot *s, float dt)
 {
-    bool bomb = s->kind == BOMB;
+    bool bomb = s->kind == BOMB || s->kind == ROLL_BOMB;
     bool pierce = s->kind == SLUG || s->kind == RIG_ROUND;
     if (bomb)
     {
-        s->vy -= 460 * dt;
-        if (s->y <= 1)
+        if (s->kind == BOMB)
+            s->vy -= 460 * dt;
+        if (s->y <= 1 || (s->kind == ROLL_BOMB && s->age >= .88f))
         {
             detonate(s);
             return;

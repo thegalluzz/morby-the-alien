@@ -121,6 +121,8 @@ Pose pose(Pilot p)
     a.stride = p.walk ? sinf(game.time * 16) : 0;
     a.kick = fmaxf(p.recoil, 0) / .09f;
     a.hip = p.duck ? 10 : 21 + (p.walk ? fabsf(a.stride) * 2 - 2 : sinf(game.time * 4) * .5f);
+    if (p.slide > 0)
+        a.hip = 6;
     a.dx = cosf(p.aim);
     a.dy = sinf(p.aim);
     a.x = 5 + a.dy * 7 - a.kick * 3;
@@ -196,8 +198,7 @@ void strike(Enemy *e, int amount)
     }
     bool chief = e->type >= WARDEN;
     game.score += chief ? 5000 : flying(e->type) ? 450 : 300;
-    if (e->type == GUARD || e->type == MARINE || e->type == RIFLEMAN || e->type == IMMORTAL ||
-        e->type == CREW || e->type == LOOKOUT || beast(e->type))
+    if (infantry(e->type) || beast(e->type))
     {
         e->fall = .49f;
         spray(e->x, y, 15, CHIP);
@@ -246,13 +247,31 @@ void hurt(void)
 static void moveHero(Input in, float dt)
 {
     Pilot *p = &game.hero;
-    p->duck = in.duck && p->y == 0;
+    p->slide -= dt;
+    p->slideCooldown -= dt;
+    if (in.duck && in.jump && !p->y && game.gear != RIG && game.mode == PLAY)
+    {
+        in.jump = false;
+        if (p->slideCooldown <= 0)
+        {
+            if (in.dir)
+                p->dir = in.dir;
+            p->slide = .32f;
+            p->slideCooldown = 1.15f;
+            p->kicked = false;
+            p->aim = p->jump = p->slash = 0;
+            spray(p->x, 3, 5, CHIP);
+            cue(SERVO_DASH);
+        }
+    }
+    bool sliding = p->slide > 0;
+    p->duck = (in.duck || sliding) && p->y == 0;
     p->flash -= dt;
     p->shield -= dt;
     p->fire -= dt;
     p->recoil -= dt;
-    p->jump = in.jump ? .12f : p->jump - dt;
-    if (in.dir)
+    p->jump = in.jump && !sliding ? .12f : p->jump - dt;
+    if (in.dir && !sliding)
         p->dir = in.dir;
     p->walk = in.dir && !p->duck;
     if (p->jump > 0 && p->y == 0)
@@ -272,7 +291,8 @@ static void moveHero(Input in, float dt)
             cue(FOOT);
         p->vy = 0;
     }
-    p->x = limit(p->x + in.dir * (p->duck ? 43 : 125) * dt, 20, mission()->exitX + 27);
+    float speed = sliding ? p->dir * 246 : in.dir * (p->duck ? 43 : 125);
+    p->x = limit(p->x + speed * dt, 20, mission()->exitX + 27);
     if (boss()->hp > 0)
         p->x = fminf(p->x, boss()->x - 54);
     for (int i = 0; i < CRATES; i++)

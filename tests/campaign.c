@@ -118,6 +118,54 @@ static void checkEncounter(void)
     assert(game.bombs == 3 && game.crates[0].taken);
 }
 
+static int liveShots(ShotKind kind)
+{
+    int total = 0;
+    for (int i = 0; i < SHOTS; i++)
+        total += game.shots[i].live && game.shots[i].kind == kind;
+    return total;
+}
+
+static void checkCloseCombat(void)
+{
+    startStage(FLOODGATE, 0);
+    game.foes[0].x = game.hero.x + 57;
+    tick((Input){.dir = 1, .duck = true, .jump = true}, step);
+    assert(game.hero.slide > 0 && !game.hero.y);
+    for (int i = 0; i < 24; i++)
+        tick((Input){.dir = -1, .fire = true}, step);
+    assert(game.foes[0].hp <= 0 && game.hero.kicked && game.hero.dir == 1 && !liveShots(PULSE));
+    assert(shoot(game.hero.x, 10, 0, 0, HOT));
+    projectiles(step);
+    assert(game.hero.hp == ARMOR - 1); // Sliding under a beam doesn't protect against low shots.
+    for (int i = 0; i < 20; i++)
+        tick((Input){0}, step);
+    tick((Input){.duck = true, .jump = true}, step);
+    assert(game.hero.slide <= 0 && game.hero.slideCooldown > 0);
+
+    startStage(INFERNO, 0);
+    Enemy *elite = game.foes;
+    elite->x = game.hero.x + 27;
+    for (int i = 0; i < 50; i++)
+        tick((Input){.fire = true}, step);
+    assert(game.hero.combo == 3 && elite->hp <= 0 && !liveShots(PULSE));
+
+    startStage(FLOODGATE, 0);
+    tick((Input){.duck = true, .bomb = true}, step);
+    assert(game.bombs == 2 && liveShots(ROLL_BOMB) == 1);
+    for (int i = 0; i < 75; i++)
+        tick((Input){0}, step);
+    assert(!game.crates[0].hp && !liveShots(ROLL_BOMB));
+    game.hero.y = 56;
+    tick((Input){.duck = true, .bomb = true}, step);
+    assert(game.bombs == 1 && liveShots(BOMB) == 1 && !game.shots[0].vx && game.shots[0].vy < 0);
+    for (int i = 0; i < 65; i++)
+        tick((Input){0}, step);
+    assert(game.blastX == game.hero.x && !liveShots(BOMB));
+    tick((Input){.duck = true, .bomb = true, .lob = true, .lobX = 390}, step);
+    assert(!game.bombs && liveShots(BOMB) == 1 && game.shots[0].vy > 0);
+}
+
 static void checkGear(void)
 {
     startStage(FLOODGATE, 0);
@@ -355,6 +403,7 @@ int main(void)
     assert(game.stage == STARBASE && game.score == 3200 && game.relays == 0);
     settings.muted = true;
     checkEncounter();
+    checkCloseCombat();
     checkGear();
     checkArenaRetry();
     for (int i = 0; i < STAGES; i++)

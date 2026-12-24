@@ -108,6 +108,7 @@ typedef enum
     HOT,
     SHELL,
     BOMB,
+    ROLL_BOMB,
     AUTO_ROUND,
     ARC_ROUND,
     SLUG,
@@ -183,9 +184,9 @@ typedef enum
 typedef struct
 {
     float x, y, vy, aim, shield, flash, fire, recoil, jump;
-    float throwing, slash;
-    int dir, hp;
-    bool walk, duck;
+    float throwing, slash, comboTime, slide, slideCooldown;
+    int dir, hp, combo;
+    bool walk, duck, kicked, underhand;
 } Pilot;
 typedef struct
 {
@@ -263,6 +264,11 @@ static inline const Mission *mission(void) { return &missions[game.stage]; }
 static inline Enemy *boss(void) { return &game.foes[mission()->count - 1]; }
 static inline bool flying(EnemyKind kind) { return kind == DRONE || kind == WASP; }
 static inline bool beast(EnemyKind kind) { return kind == SNAPPER || kind == BURROWER; }
+static inline bool infantry(EnemyKind kind)
+{
+    return kind == GUARD || kind == MARINE || kind == RIFLEMAN || kind == IMMORTAL ||
+           kind == CREW || kind == LOOKOUT;
+}
 static inline bool buried(Enemy e) { return e.type == BURROWER && e.fire > .4f; }
 static inline bool hostile(ShotKind kind)
 {

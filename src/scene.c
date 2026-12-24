@@ -152,11 +152,20 @@ static void morby(Pilot p, bool repairing)
         float knee = foot * .48f + 5 + rise * .6f + (p.duck ? 5 : 0),
               bend = (a.hip + rise + 3) * .5f + step * 4;
         float z = 5 - s * 3, light = s > 0 ? .76f : 1;
+        if (p.slide > 0)
+        {
+            step = 0;
+            foot = s < 0 ? 23 : -5;
+            knee = s < 0 ? 12 : 7;
+            bend = s < 0 ? 5 : 12;
+        }
         linkJoint(p, THIGH, 0, a.hip, knee, bend, z, light);
         linkJoint(p, GREAVE, knee, bend, foot, rise + 3, z, light);
         limb(p, BOOT, foot, rise, z, step < 0 ? -.18f : 0, light, 1);
     }
     float lean = (p.walk ? 2 : 0) - a.kick * 1.7f - p.aim * 2;
+    if (p.slide > 0)
+        lean = -9;
     limb(p, SCOUT, 0, a.hip, 7, -lean * .065f, 1, 1);
     limb(p, TAIL, lean - 2, a.hip + 16, 4, .09f * sinf(t * 16) + (p.walk ? -.1f : .28f), 1, 1);
     limb(p, CREST, lean + 4, a.hip + 16, 8, p.aim * .48f - .07f, 1, 1);
@@ -171,23 +180,28 @@ static void morby(Pilot p, bool repairing)
         if (s == 1 && p.throwing > 0)
         {
             float u = p.throwing / .34f;
-            handX = 12 + 11 * sinf(PI * u);
-            handY = a.hip - 2 + 19 * u;
+            handX = p.underhand ? 17 - 21 * u : 12 + 11 * sinf(PI * u);
+            handY = a.hip - 2 + (p.underhand ? -6 * sinf(PI * u) : 19 * u);
             elbow = shoulder + 10 * sinf(PI * u);
-            low = a.hip + 19 * u;
+            low = a.hip + (p.underhand ? 1 : 19 * u);
             z = 24;
         }
         else if (s == 1 && p.slash > 0)
         {
-            handX = 11 + 16 * sinf(PI * p.slash / .22f);
-            handY = a.hip - 6 + 94 * p.slash;
+            float u = p.slash / .17f;
+            float sweep = (u - .5f) * (p.combo == 1 ? 1 : p.combo == 2 ? -1 : 0);
+            handX = 9 + (p.combo == 3 ? 15 : 10) * sinf(PI * u);
+            handY = a.hip + 3 + 22 * sweep;
+            elbow = shoulder + 7;
+            low = a.hip + 1;
+            limb(p, BLADE, handX, handY, 26, sweep * 1.8f, 1.25f, 1);
             z = 24;
         }
         linkJoint(p, ARM, shoulder, a.hip + 11, elbow, low, z, 1);
         linkJoint(p, ARM, elbow, low, handX, handY, z + 1, 1);
     }
     limb(p, PAULDRON, lean - 3, a.hip + 11, 17, -.23f, 1, 1);
-    if (!repairing)
+    if (!repairing && p.slash <= 0)
         limb(p, equipment[game.gear], a.x, a.y, 18, p.aim, 1 + a.kick * .35f, 1);
 }
 static ModelId uniform(EnemyKind kind)
@@ -511,7 +525,7 @@ static void drawCast(void)
     for (int i = 0; i < SHOTS; i++)
     {
         Shot s = game.shots[i];
-        if (s.live && s.kind == BOMB)
+        if (s.live && (s.kind == BOMB || s.kind == ROLL_BOMB))
             model(FRAG_GRENADE, s.x, s.y - 4, 24, 1, 1, -s.age * 14, .2f, 1.45f, false);
     }
     for (int i = 0; i < 3; i++)
@@ -626,13 +640,13 @@ static void ordnance(Shot s)
             DrawRectangle(x - 9, 0, 18, 225, CREAM);
         }
     }
-    else if (s.kind == BOMB)
+    else if (s.kind == BOMB || s.kind == ROLL_BOMB)
     {
         // Trace the previous positions of the spinning fuse analytically.
         for (int i = 1; i < 10 && i * .021f < s.age; i++)
         {
             float t = i * .021f;
-            int sx = x - t * s.vx, sy = y + t * (s.vy + 230 * t);
+            int sx = x - t * s.vx, sy = s.kind == ROLL_BOMB ? y : y + t * (s.vy + 230 * t);
             DrawCircle(sx, sy, 2 + i * .35f, Fade(INK, .59f - i * .06f));
             if (i % 2 == 0)
                 DrawRectangle(sx, sy, 2, 2, AMBER);
@@ -683,14 +697,14 @@ static void weaponEffects(void)
     Pilot p = game.hero;
     if (game.hint == GRENADE_HINT && game.bombs && p.dir > 0 && !p.y)
     {
-        float height = p.duck ? 25 : 36;
+        float height = 36;
         float time = (155 + sqrtf(155 * 155 + 920 * height)) / 460;
         float reach = grenadeRange();
         for (int i = 1; i < 15; i++)
         {
             float f = i / 15.f, t = f * time;
-            int x = p.x - cam + 12 + f * (reach - 12);
-            int y = FLOOR_Y - height - 155 * t + 230 * t * t;
+            int x = p.x - cam + 12 + f * (p.duck ? 218 : reach - 12);
+            int y = p.duck ? FLOOR_Y - 7 : FLOOR_Y - height - 155 * t + 230 * t * t;
             DrawCircle(x, y, 2, INK);
             DrawCircle(x, y, 1, i == (int)(game.time * 19) % 15 ? WHITE : AMBER);
         }
@@ -720,12 +734,27 @@ static void weaponEffects(void)
         if (u < .32f)
             DrawCircleV(pos, r, Fade(CREAM, 1 - u * 3));
     }
+    if (p.slide > 0)
+    {
+        int x = p.x - cam;
+        for (int j = 0; j < 5; j++)
+        {
+            int u = x - p.dir * (10 + (int)(game.time * 190 + j * 13) % 38);
+            DrawRectangle(u, FLOOR_Y - j * 2, 8, 1, j % 2 ? AMBER : CREAM);
+        }
+    }
     if (p.slash > 0)
     {
         Vector2 pos = {p.x - cam, FLOOR_Y - p.y - (p.duck ? 12 : 23)};
-        float a = (p.dir < 0 ? 180 : 0) - 48;
-        DrawRing(pos, 27, 38, a, a + 96, 12, Fade(MINT, p.slash * 4));
-        DrawRing(pos, 36, 39, a, a + 96, 12, WHITE);
+        float sweep = (p.slash / .17f - .5f) * (p.combo == 1 ? -72 : 72);
+        float a = (p.dir < 0 ? 180 : 0) + p.dir * sweep;
+        if (p.combo == 3)
+            DrawLineEx(pos, (Vector2){pos.x + p.dir * 43, pos.y - 2}, 4, Fade(CREAM, p.slash * 6));
+        else
+        {
+            DrawRing(pos, 27, 38, a - 42, a + 42, 12, Fade(MINT, p.slash * 4));
+            DrawRing(pos, 36, 39, a - 42, a + 42, 12, WHITE);
+        }
     }
 }
 static void effects(void)
