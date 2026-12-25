@@ -4,105 +4,71 @@ from random import Random
 
 from PIL import Image, ImageDraw, ImageFilter
 
-from letters import ASSETS, bone, letter, palette
+from letters import ASSETS, bone, caps, palette
 
 
 rng = Random(107)
 r = rng.randint
 logo = Image.new('RGBA', (256, 96))
-mask = Image.new('L', logo.size)
-pen = ImageDraw.Draw(mask)
-
-# Fan the outer letters out, with the two bowls tucked under their shoulders.
-pen.polygon([(7, 65), (9, 14), (23, 10), (34, 30), (41, 8), (56, 6), (58, 59),
-             (43, 61), (44, 35), (36, 55), (32, 56), (22, 38), (23, 63)], 255)
-pen.polygon([(59, 18), (67, 8), (92, 5), (102, 14), (102, 46), (94, 57),
-             (71, 59), (61, 51)], 255)
-pen.polygon([(75, 23), (78, 20), (85, 19), (88, 22), (88, 42), (85, 45),
-             (78, 46), (75, 43)], 0)
-pen.polygon([(105, 5), (140, 4), (149, 12), (148, 31), (140, 38), (151, 57),
-             (133, 57), (125, 40), (120, 40), (120, 57), (105, 57)], 255)
-pen.polygon([(120, 17), (131, 17), (134, 20), (133, 26), (130, 28), (120, 28)], 0)
-pen.polygon([(153, 5), (185, 7), (194, 16), (193, 29), (187, 34), (195, 40),
-             (194, 53), (186, 61), (153, 58)], 255)
-for y in (18, 38):
-    pen.polygon([(168, y), (177, y+1), (180, y+3), (179, y+8),
-                 (177, y+10), (168, y+9)], 0)
-pen.polygon([(192, 8), (210, 10), (217, 31), (230, 12), (249, 15),
-             (225, 46), (225, 65), (208, 63), (209, 44)], 255)
-
-# Knock chunks out of the castings before beveling them.
-for chip in [[(8, 24), (15, 27), (8, 28)], [(25, 34), (21, 43), (18, 45)],
-             [(68, 56), (73, 52), (72, 59)], [(91, 4), (88, 11), (94, 6)],
-             [(100, 34), (110, 30), (104, 35)], [(127, 3), (130, 10), (132, 2)],
-             [(145, 52), (139, 49), (148, 58)], [(168, 60), (171, 53), (174, 62)],
-             [(196, 48), (190, 48), (196, 45)], [(212, 19), (207, 22), (214, 21)],
-             [(228, 43), (222, 42), (230, 39)]]:
-    pen.polygon(chip, 0)
-for i in range(90):
-    x, y = r(7, 248), r(4, 64)
-    if not mask.getpixel((x, y)):
-        pen.line((x, y, x+r(-3, 3), y+r(-2, 2)), 0, r(1, 2))
-
+draw = ImageDraw.Draw(logo)
 face = palette('ffffdf fff5a9 ffdb65 ffb632 fd8522 ec5219 b93618 822420 461921 1d111a')
 steel = palette('fff5c3 eca053 d55628 8b3530 541f2b 33202c 1b1420 090b15')
+chrome = palette('ffffff ffffe6 d8fff7 94e3eb 4699b7 22527c 192944 0e162a')
 
 
-def surround(radius, drop, color):
-    edge = mask.filter(ImageFilter.MaxFilter(2*radius+1))
-    logo.paste(color, (0, drop, logo.width, logo.height+drop), edge)
+def word(text, widths, top, height, colors, reflection):
+    """Re-cut the menu capitals along a shallow arch, then bevel at native resolution."""
+    mask = Image.new('L', logo.size)
+    pen = ImageDraw.Draw(mask)
+    start = (logo.width - sum(widths) - 4*(len(text)-1)) // 2
+    for c, width in zip(text, widths):
+        scale = (width-1) / max(x for x, y in caps[c][0])
+        for i, contour in enumerate(caps[c]):
+            points = []
+            for u, v in contour:
+                x = round(start + u*scale + (6.5-v)*.52)
+                y = round(top + height*v/13 + .00045*(x-128)**2)
+                points.append((x, y))
+            pen.polygon(points, 0 if i else 255)
+        start += width + 4
 
+    # Chip the paint along the edges, leaving the counters open.
+    for _ in range(90):
+        x, y = r(8, 246), r(top, top+height+6)
+        if not mask.getpixel((x, y)):
+            pen.line((x, y, x+r(-4, 4), y+r(-2, 2)), 0, r(1, 2))
 
-# Black silhouette, red cast iron sides and a broken brass lip.
-surround(4, 7, steel[7])
-surround(4, 0, steel[7])
-surround(3, 6, steel[3])
-surround(3, 4, steel[4])
-surround(3, 1, steel[2])
-surround(2, 0, steel[6])
-edge = mask.filter(ImageFilter.MaxFilter(5)).load()
-ink, pixels = mask.load(), logo.load()
-for y in range(4, 74):
-    for x in range(3, 253):
-        if edge[x, y-4] and not edge[x, y]:
-            # Light on the vertical flanks of the extrusion.
-            side = 3 if not edge[x-1, y-4] else 4 if edge[x+2, y-4] else 5
-            pixels[x, y] = steel[side + (r(0, 7) == 0)]
-        if not ink[x, y]:
-            continue
-        # A dirty, broken band of ochre paint follows the arch of the word.
-        height = y - .00063*(x-128)**2 + 1.5*sin(x*.32) + r(-2, 2)
-        tone = 1 if height < 16 else 2 if height < 29 else 3 if height < 39 else 4 if height < 50 else 5
-        if not ink[x, y-1] or not ink[x-1, y]:
-            tone = 0 if y < 38 else 1
-        elif not ink[x, y+1] or not ink[x+1, y]:
-            tone = 7
-        elif not ink[x+2, y+3]:
-            tone = 5 if y < 33 else 6
-        elif not ink[x-2, y-2]:
-            tone = 1 if y < 40 else 2
-        elif r(0, 12) == 0:
-            tone += r(-1, 1)
-        pixels[x, y] = face[tone]
+    for radius, drop, color in [(3, 5, steel[7]), (3, 0, steel[7]), (2, 4, steel[3]),
+                                (2, 2, steel[4]), (2, 0, steel[2]), (1, 0, steel[7])]:
+        edge = mask.filter(ImageFilter.MaxFilter(2*radius+1))
+        logo.paste(color, (0, drop, logo.width, logo.height+drop), edge)
 
-# Wear in clusters, with a fleck of exposed metal on the lower edge.
-for i in range(260):
-    x, y = r(8, 247), r(7, 62)
-    for j in range(r(1, 5)):
-        u, v = x+r(-2, 2), y+r(-1, 1)
-        if ink[u, v] and ink[u, v+1]:
-            pixels[u, v] = face[r(4, 7) if i % 4 == 0 else r(2, 4)]
-            if j == 1:
-                pixels[u, v+1] = face[1]
+    ink, pixels = mask.load(), logo.load()
+    for y in range(top, top+height+8):
+        for x in range(4, 252):
+            if not ink[x, y]:
+                continue
+            level = (y-top - .00045*(x-128)**2 + sin(x*.29) + r(-1, 1)) / height
+            tone = reflection[int(max(0, min(9, level*10)))]
+            if not ink[x, y-1] or not ink[x-1, y]:
+                tone = 0
+            elif not ink[x, y+1] or not ink[x+1, y]:
+                tone = 7
+            elif not ink[x+2, y+2]:
+                tone = 6
+            elif not ink[x-2, y-2]:
+                tone = 1
+            elif r(0, 18) == 0:
+                tone += r(-1, 1)
+            pixels[x, y] = colors[tone]
 
-draw = ImageDraw.Draw(logo)
-for x, y, length in [(12, 57, 8), (49, 26, 6), (64, 34, 4), (91, 45, 9),
-                     (108, 27, 8), (133, 17, 7), (154, 43, 12), (207, 28, 4), (218, 58, 7)]:
-    for j in range(length):
-        u, v = x+j, y-j*2//3
-        if ink[u, v] and ink[u, v+1]:
-            pixels[u, v] = face[6 if j < length*.6 else 4]
-            pixels[u, v+1] = face[0]
+    for _ in range(50):
+        x, y = r(8, 238), r(top+2, top+height+4)
+        for j in range(r(2, 8)):
+            u, v = x+j, y-j*2//3
+            if ink[u, v] and ink[u, v+1]:
+                pixels[u, v] = colors[5]
+                pixels[u, v+1] = colors[1]
 
 
 def impact(x, y, size):
@@ -115,38 +81,22 @@ def impact(x, y, size):
     draw.line((x-1, y+1, x+1, y+1), face[8])
 
 
-impact(18, 19, 3)
-impact(187, 41, 2)
-impact(233, 22, 3)
+def star(x, y, radius):
+    draw.polygon([(x, y-radius), (x+2, y-2), (x+radius, y), (x+2, y+2),
+                  (x, y+radius), (x-2, y+2), (x-radius, y), (x-2, y-2)], chrome[3])
+    draw.line((x, y-radius+2, x, y+radius-2), chrome[0])
+    draw.line((x-radius+2, y, x+radius-2, y), chrome[0])
 
-# The subtitle sits on a winged, enameled unit badge.
-for side in [-1, 1]:
-    for j in range(3):
-        x, y = 110-j*10, 70+j*6
-        for pad, color in [(2, steel[7]), (0, steel[2])]:
-            draw.polygon([(128+side*u, v) for u, v in
-                          [(60, y-pad), (x+pad*2, y-pad), (x-7+pad*2, y+4+pad), (60, y+4+pad)]], color)
-        draw.line((128+side*64, y, 128+side*(x-1), y), steel[1])
-        draw.line((128+side*64, y+4, 128+side*(x-7), y+4), steel[4])
-        for i in range(6):
-            draw.point((128+side*r(73, x-6), y+r(1, 3)), steel[r(1, 4)])
-for inset, color in [(0, steel[7]), (2, steel[3]), (3, steel[2]), (4, steel[6])]:
-    w, h = 75-inset, 15-inset
-    draw.polygon([(128-w, 78-h), (128+w, 78-h), (128+w-6, 78+h), (128-w+6, 78+h)], color)
-for x in (63, 193):
-    draw.ellipse((x-2, 76, x+2, 80), steel[4])
-    draw.ellipse((x-2, 75, x+1, 78), steel[1])
-    draw.point((x-1, 76), steel[0])
-for i in range(24):
-    x, y = r(60, 195), rng.choice([66, 67, 89])
-    draw.line((x, y, x+r(0, 3), y), steel[r(1, 6)])
 
-subtitle = [letter(c, 2, bone) if c != ' ' else None for c in 'THE ALIEN']
-x = 128 - sum(g.width if g else 8 for g in subtitle)//2
-for glyph in subtitle:
-    if glyph:
-        logo.alpha_composite(glyph, (x, 69))
-    x += glyph.width if glyph else 8
+word('COSMIC', [28, 29, 28, 36, 16, 28], 4, 33, chrome, [1, 1, 2, 2, 3, 5, 4, 3, 2, 3])
+word('BOUNTY', [35, 36, 35, 36, 35, 39], 41, 39, face, [1, 1, 2, 2, 3, 3, 4, 4, 5, 5])
+impact(18, 60, 2)
+impact(156, 69, 2)
+impact(238, 53, 2)
+star(23, 25, 9)
+star(237, 28, 8)
+star(66, 65, 6)
+star(140, 7, 6)
 
 
 def swipe():
@@ -328,6 +278,7 @@ def firearm(i):
 
 sheet = Image.new('RGBA', (320, 165))
 sheet.paste(logo, (0, 0))
+rng.seed(107)  # Keep the menu selection sprites independent of logo wear.
 sheet.paste(swipe(), (0, 96))
 sheet.paste(tracer(), (0, 132))
 for i, kind in enumerate(['speaker', 'mute', 'pause', 'minus', 'plus', 'close']):

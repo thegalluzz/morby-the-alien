@@ -1108,7 +1108,7 @@ void drawUI(void)
         if (game.time < .5f)
             return;
         button(skip, "SKIP", false);
-        label("MORBY THE ALIEN", 256, 11, 1, AMBER, true);
+        label("COSMIC BOUNTY", 256, 11, 1, AMBER, true);
         button(silent, touch ? "PLAY SILENTLY" : "PLAY SILENTLY S", false);
         label("STARTING AUDIO   /   TAP TO RETRY", 256, 260, 1, MINT, true);
         return;

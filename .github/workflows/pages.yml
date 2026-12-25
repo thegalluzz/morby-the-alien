@@ -1,4 +1,4 @@
-name: Publish Morby to GitHub Pages
+name: Publish Cosmic Bounty to GitHub Pages
 
 on:
   push:

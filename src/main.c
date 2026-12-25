@@ -44,7 +44,7 @@ int main(void)
     const int screenWidth = WIDTH * 2;
     const int screenHeight = HEIGHT * 2;
 
-    InitWindow(screenWidth, screenHeight, "Morby The Alien");
+    InitWindow(screenWidth, screenHeight, "Cosmic Bounty");
 
     const Image icon = LoadImage("assets/alien.png");
     SetWindowIcon(icon);

@@ -1,10 +1,10 @@
-# Morby the Alien
+# Cosmic Bounty
 
 A four-mission run-and-gun game inspired by *Metal Slug*, written in C with [raylib](https://www.raylib.com/).
 
-[Play Morby the Alien in your browser](https://thegalluzz.github.io/morby-the-alien/).
+[Play Cosmic Bounty in your browser](https://thegalluzz.github.io/morby-the-alien/).
 
-Overlord Vark has a 1,000,000-credit bounty on his head. Get Morby’s ship flying again at [Floodgate](docs/causeway.png), escape the Starbase and track Vark through the Boneyard to Inferno.
+Play as Morby, an alien bounty hunter chasing the 1,000,000-credit reward for Overlord Vark. Get Morby’s ship flying again at [Floodgate](docs/causeway.png), escape the Starbase and track Vark through the Boneyard to Inferno.
 
 ![Morby facing the Warden, the Jailor, the Scrap King and Overlord Vark](docs/campaign.jpg)
 
