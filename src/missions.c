@@ -196,7 +196,7 @@ static Hint opportunity(void)
     Pilot p = game.hero;
     if (game.stage == FLOODGATE)
     {
-        if (game.crossing.gate == VIADUCT && game.crossing.wave == gates[VIADUCT].firstWave + 1)
+        if (transportWave())
             return NO_HINT;
         if (p.x < 140 && game.time > 2)
             return RUN_HINT;
@@ -206,7 +206,8 @@ static Hint opportunity(void)
             return CATWALK_HINT;
         if (p.onDeck && (game.hint == DROP_HINT || !(game.shown & (1u << DROP_HINT))))
             return DROP_HINT;
-        if (p.onDeck && !p.duck && (game.hint == PLUNGE_HINT || !(game.shown & (1u << PLUNGE_HINT))))
+        if (p.onDeck && !p.duck && p.aim < .18f &&
+            (game.hint == PLUNGE_HINT || !(game.shown & (1u << PLUNGE_HINT))))
             for (int i = 0; i < mission()->count; i++)
             {
                 Enemy e = game.foes[i];
@@ -254,7 +255,7 @@ static Hint opportunity(void)
                 return CARGO_HINT;
             if (e.type == JETPACK && !p.duck)
                 return DIVE_HINT;
-            if (e.type == SAPPER && !p.duck)
+            if (e.type == SAPPER && !p.duck && !p.y)
                 return CHARGE_HINT;
             if (e.type == NEST && p.throwing <= 0 && !p.duck &&
                 (game.hint == GRENADE_HINT || !(game.shown & (1u << GRENADE_HINT))))

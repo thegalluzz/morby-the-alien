@@ -740,6 +740,15 @@ static int promptPad(void)
     }
 }
 
+// Keep the upper galleries clear during a firefight. Leave some room
+// between the message and the player's thumbs on small screens.
+static int promptY(int width)
+{
+    bool below = game.stage == FLOODGATE && (game.crossing.wave || game.crossing.go || game.hero.onDeck ||
+                                             game.hint == WINDOW_HINT || game.hint == CARGO_HINT);
+    return below && (!touch || width <= 226) ? 248 : 62;
+}
+
 static void fieldPrompt(void)
 {
     bool grenade = game.hint == GRENADE_HINT && game.bombs;
@@ -775,7 +784,7 @@ static void fieldPrompt(void)
     }
     int w = textWidth(key, 1) + 18, width = w + textWidth(action, 1) + (grenade ? 41 : 19);
     int x = (WIDTH - width) / 2;
-    int y = game.stage == FLOODGATE && game.hero.y > 42 ? 248 : 62;
+    int y = promptY(width);
     panel(x, y, width, 24);
     plate((Rectangle){x + 2, y + 2, w, 21}, VERMILION);
     label(key, x + 2 + w / 2, y + 7, 1, CREAM, true);
@@ -837,7 +846,7 @@ static void crossingStatus(void)
                           c.elapsed < ENTRY_TIME && c.wave == g->firstWave ? 0 : 2 - pinsLeft());
     else if (c.gate == PUMP_ROOM)
         text = "PUMP ROOM   /   DREDGER";
-    else if (c.gate == VIADUCT && c.wave == g->firstWave + 1)
+    else if (transportWave())
     {
         // Keep the carrier, its propellers and the descent clear of text.
         text = c.elapsed < ENTRY_TIME + ROPE_TIME ? "2/3   SHOOT THE TRANSPORT" : "2/3   CLEAR THE DROP";
@@ -877,16 +886,18 @@ static void status(void)
     }
     else if (game.stage == FLOODGATE)
         crossingStatus();
+    // Keep notices above the carrier instructions between the touch pads.
     if (game.notice > 0)
-        label(game.message, 256, 69, 1, AMBER, true);
+        label(game.message, 256, transportWave() ? 239 : promptY(textWidth(game.message, 1)) + 7, 1, AMBER, true);
     else if (game.hint)
         fieldPrompt();
-    else if (game.pickupTime > 0 && game.pickup != KIT)
+    else if (!transportWave() && game.pickupTime > 0 && game.pickup != KIT)
     {
         const char *effect[] = {"", "RAPID FIRE", "CHAIN LIGHTNING", "PIERCES ARMOR",
                                  "CLOSE RANGE", "ARMORED CANNON", "DUCK + FIRE   BURN THE FLOOR",
                                  touch ? "DRAG FIRE UP   3 GUIDED ROCKETS" : "AIM UP   3 GUIDED ROCKETS"};
-        label(TextFormat("%s   %s", gearNames[game.pickup], effect[game.pickup]), 256, 69, 1, MINT, true);
+        const char *name = TextFormat("%s   %s", gearNames[game.pickup], effect[game.pickup]);
+        label(name, 256, promptY(textWidth(name, 1)) + 7, 1, MINT, true);
     }
     float x = objective() - game.cam;
     const char *target = game.stage == FLOODGATE && collected() < 3  ? "PART"

@@ -33,6 +33,10 @@ static inline bool barricaded(float x)
     const Gate *g = nextGate();
     return g && x >= g->x - 24;
 }
+static inline bool transportWave(void)
+{
+    return game.crossing.gate == VIADUCT && game.crossing.wave == gates[VIADUCT].firstWave + 1;
+}
 static inline bool doorway(Tactic t) { return t == DOOR || t == WINDOW || t == VAULT; }
 void updateCrossing(float dt);
 void limitCrossing(Pilot *p);
