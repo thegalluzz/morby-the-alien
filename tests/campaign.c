@@ -1,5 +1,6 @@
 #include "audio.h"
 #include "combat.h"
+#include "sluice.h"
 #include <assert.h>
 #include <stdio.h>
 
@@ -116,6 +117,42 @@ static void checkEncounter(void)
     collectGear();
     collectGear();
     assert(game.bombs == 3 && game.crates[0].taken);
+}
+
+static void checkWalkways(void)
+{
+    startStage(FLOODGATE, 0);
+    game.foes[0].hp = 0;
+    game.hero.x = 322;
+    for (int i = 0; i < 100; i++)
+        tick((Input){.dir = 1, .jump = !i}, step);
+    assert(game.hero.onDeck && game.hero.y == 54 && game.hero.vy == 0);
+    tick((Input){.duck = true, .bomb = true}, step);
+    assert(game.hero.duck && game.shots[0].kind == BOMB && !game.shots[0].vx);
+    tick((Input){.duck = true, .jump = true}, step);
+    assert(!game.hero.onDeck && game.hero.slide <= 0 && game.hero.vy < 0);
+    for (int i = 0; i < 60; i++)
+        tick((Input){0}, step);
+    assert(!game.hero.y);
+
+    // Jump from underneath, run to the very edge, then jump to the roof.
+    game.hero.x = 545;
+    for (int i = 0; i < 100; i++)
+        tick((Input){.jump = !i}, step);
+    assert(game.hero.onDeck && !game.hero.walk);
+    while (game.hero.onDeck)
+        tick((Input){.dir = 1}, step);
+    assert(!grounded(game.hero));
+    for (int i = 0; i < 100; i++)
+        tick((Input){.dir = 1, .jump = !i}, step);
+    assert(game.hero.onDeck && game.hero.y == 104);
+    for (int i = 0; i < 240; i++)
+        tick((Input){.dir = 1}, step);
+    assert(game.hero.y == 54 && game.hero.onDeck);
+    startStage(STARBASE, 0);
+    assert(!landingHeight(400, 55, 53));
+    resetGame(PRACTICE);
+    assert(!landingHeight(400, 55, 53));
 }
 
 static int liveShots(ShotKind kind)
@@ -477,6 +514,8 @@ static Input fight(bool grenades)
         in.up = in.bomb = false;
         in.duck = true;
     }
+    if (p.onDeck && !in.dir && !in.up)
+        in.jump = in.duck = true;
     return in;
 }
 
@@ -600,6 +639,7 @@ int main(void)
     assert(game.stage == STARBASE && game.score == 3200 && game.relays == 0);
     settings.muted = true;
     checkEncounter();
+    checkWalkways();
     checkCloseCombat();
     checkGear();
     checkSpecialists();

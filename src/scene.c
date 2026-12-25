@@ -1,5 +1,6 @@
 #include "models.h"
 #include "combat.h"
+#include "sluice.h"
 #include <stdint.h>
 #include <string.h>
 
@@ -83,7 +84,8 @@ void loadScene(void)
     loadCast("assets/campaign.bin", GATOR, PRISON);
     loadCast("assets/starbase.bin", PRISON, COCKPIT);
     loadCast("assets/cinema.bin", COCKPIT, CHAINGUN);
-    loadCast("assets/arsenal.bin", CHAINGUN, MESH_COUNT);
+    loadCast("assets/arsenal.bin", CHAINGUN, CATWALK);
+    loadCast("assets/sluice.bin", CATWALK, MESH_COUNT);
     loadUI();
     const char *files[] = {"assets/marsh.png", "assets/starbase.png", "assets/boneyard.png",
                            "assets/inferno.png"};
@@ -152,8 +154,8 @@ static void morby(Pilot p, bool repairing)
         limb(p, WALKER, 0, 0, 2, .024f * a.stride, 1, p.duck ? .75f : 1);
     for (int s = -1; !rig && s <= 1; s += 2)
     {
-        float step = p.y > 0 ? s * .77f : p.walk ? a.stride * s : s * .64f, foot = step * 14;
-        float rise = p.y > 0 ? (s > 0 ? 8 : 4) : p.walk ? fmaxf(0, cosf(t * 16) * s) * 8 : 0;
+        float step = !grounded(p) ? s * .77f : p.walk ? a.stride * s : s * .64f, foot = step * 14;
+        float rise = !grounded(p) ? (s > 0 ? 8 : 4) : p.walk ? fmaxf(0, cosf(t * 16) * s) * 8 : 0;
         float knee = foot * .48f + 5 + rise * .6f + (p.duck ? 5 : 0),
               bend = (a.hip + rise + 3) * .5f + step * 4;
         float z = 5 - s * 3, light = s > 0 ? .76f : 1;
@@ -387,6 +389,35 @@ static void landmarks(void)
         }
 }
 
+static void pumpWorks(void)
+{
+    // The intake buildings turn more slowly than the playable galleries.
+    static const int houses[] = {615, 2020, 2660, 3060, 4340, 4900, 5440, 6070,
+                                 6510, 8370, 9000, 9860, 10440, 11310, 12000, 12740};
+    for (int i = 0; i < (int)(sizeof(houses) / sizeof(*houses)); i++)
+    {
+        float x = 227 + .69f * houses[i] + .31f * cam;
+        if (x < cam - 80 || x > cam + WIDTH + 80)
+            continue;
+        int side = i % 2 ? -1 : 1;
+        model(PUMP_HOUSE, x, 14, -69, side, 1, 0, .66f, .74f, false);
+        model(IMPELLER, x - 18 * side, 88, -61, 1.21f, 1.21f, side * game.time * 2, .4f, .93f, false);
+    }
+    for (int i = 0; i < walkwayCount; i++)
+    {
+        Walkway w = walkways[i];
+        if (w.left > cam + WIDTH + 16 || w.right < cam - 16)
+            continue;
+        float mid = (w.left + w.right) / 2.f, half = mid - w.left;
+        for (int s = -1; s <= 1; s += 2)
+        {
+            float x = mid + s * half * .5f;
+            model(TRESTLE, x, 3, -19, s, w.y / 54.f, 0, .55f, .79f, false);
+            model(CATWALK, x, w.y, 0, half / 96, 1, 0, .31f, 1.06f, false);
+        }
+    }
+}
+
 static void industrial(void)
 {
     int dx = roundf(128 * cam / (mission()->exitX - 438));
@@ -414,12 +445,13 @@ static void industrial(void)
                       (Color){255, 236, 146, 188});
     beginModels();
     landmarks();
+    pumpWorks();
     for (int i = (int)cam / 96; i < cam / 96 + 6; i++)
         model(ROAD0 + i % 3, i * 96 + 48, 0, 0, 1, 1, 0, 1.15f, .88f, false);
     for (int i = (int)(cam * .82f) / 93; i < (int)(cam * .82f) / 93 + 8; i++)
     {
         float x = i * 93 + cam * .18f;
-        if (i % 4 == 0)
+        if (i % 4 == 0 && (cam < 1450 || cam > 13070))
             model(POST, x + 23, 4, -42, 1, .85f + .3f * cosf(i), 0, 1, .68f, false);
         model(FERN, x - 11, 4, -30, 1 + i % 3 * .42f, .56f + i % 5 * .21f, 0, .7f, .74f, false);
         model(FERN, x + 20, 4, -24, -1, .49f + i % 4 * .25f, 0, .7f, .84f, false);
@@ -541,10 +573,10 @@ static void drawCast(void)
     {
         Crate c = game.crates[i];
         if (c.hp)
-            model(BOX, c.x, 0, 2, 1, 1, 0, .72f, 1.13f, false);
+            model(BOX, c.x, c.y, 2, 1, 1, 0, .72f, 1.13f, false);
         else if (c.gear && !c.taken)
         {
-            float height = 16 + sinf(game.time * 6) * 2;
+            float height = c.y + 16 + sinf(game.time * 6) * 2;
             if (c.gear == RIG)
                 model(WALKER, c.x, 0, 1, 1, 1, 0, .51f, 1.3f, false);
             else
@@ -942,13 +974,13 @@ static void effects(void)
             if (!c.gear || c.taken || c.x < cam - 28 || c.x > cam + 540)
                 continue;
             if (c.hp)
-                label(c.gear == KIT ? "+" : "W", c.x - cam, 205, 2, c.gear == KIT ? MINT : AMBER, true);
+                label(c.gear == KIT ? "+" : "W", c.x - cam, 205 - c.y, 2, c.gear == KIT ? MINT : AMBER, true);
             else
             {
                 int y = c.gear == RIG ? 151 : 179;
                 if (c.gear != KIT || fabsf(game.hero.x - c.x) > 46)
-                    label(gearNames[c.gear], limit(c.x - cam, 51, 461), y, 1, c.gear == KIT ? MINT : AMBER, true);
-                DrawEllipse(c.x - cam, 225, 22, 3, Fade(MINT, .33f + .18f * sinf(8 * t)));
+                    label(gearNames[c.gear], limit(c.x - cam, 51, 461), y - c.y, 1, c.gear == KIT ? MINT : AMBER, true);
+                DrawEllipse(c.x - cam, 225 - c.y, 22, 3, Fade(MINT, .33f + .18f * sinf(8 * t)));
             }
         }
         for (int i = 0; i < 3; i++)
@@ -1028,7 +1060,7 @@ void drawScene(void)
     bump = settings.screenShake ? roundf(game.shake * sinf(game.time * 132)) : 0;
     if (game.mode >= WRECK && game.mode <= POWERED)
         cam = mission()->exitX - 308;
-    Vector2 shade = {game.hero.x - cam, 1 - game.hero.y / 110};
+    Vector2 shade = {game.hero.x - cam, fmaxf(0, 1 - game.hero.y / 110)};
     SetShaderValue(paint.shader, shadow, &shade, SHADER_UNIFORM_VEC2);
     BeginTextureMode(actors);
     ClearBackground(BLANK);

@@ -22,7 +22,7 @@ static const struct
 static void breakCrate(Crate *box)
 {
     box->hp = 0;
-    blast(box->x, 13, false);
+    blast(box->x, box->y + 13, false);
     cueAt(BREAK, box->x);
     game.score += 100;
 }
@@ -32,7 +32,7 @@ void collectGear(void)
     for (int i = 0; i < CRATES; i++)
     {
         Crate *c = &game.crates[i];
-        if (c->hp || c->taken || !c->gear || fabsf(game.hero.x - c->x) > 24 || game.hero.y > 32)
+        if (c->hp || c->taken || !c->gear || fabsf(game.hero.x - c->x) > 24 || fabsf(game.hero.y - c->y) > 32)
             continue;
         if (c->gear == KIT)
         {
@@ -139,7 +139,7 @@ static void aim(Input in)
     for (int i = 0; i < CRATES; i++)
     {
         float d = (game.crates[i].x - p->x) * p->dir;
-        if (!p->aim && game.crates[i].hp && d > 0)
+        if (!p->aim && game.crates[i].hp && d > 0 && fabsf(p->y - game.crates[i].y) < 28)
             nearest = fminf(nearest, d);
     }
     for (int i = 0; i < mission()->count; i++)
@@ -154,7 +154,8 @@ static void aim(Input in)
         bool high = elevated(e->type) || (e->type == MARINE && e->y > 0) ||
                     (e->type == OVERLORD && e->phase == 1);
         bool lift = !down && high && angle > 0 && (in.up || (drag && in.aimY > fabsf(in.aimX)));
-        if (lift || fabsf(angle - p->aim) < (drag ? .25f : in.up || down ? .59f : .14f))
+        bool lower = down && p->onDeck && !drag && angle < -.1f;
+        if (lift || lower || fabsf(angle - p->aim) < (drag ? .25f : in.up || down ? .59f : .14f))
         {
             nearest = d;
             target = angle;
@@ -266,7 +267,7 @@ void armPilot(Input in, float dt)
     if (in.bomb)
         grenade(in);
     Gear gun = game.gear;
-    bool ground = gun == FLAMER && p->duck && game.ammo >= 2;
+    bool ground = gun == FLAMER && p->duck && !p->y && game.ammo >= 2;
     if (ground)
         p->aim = -.21f;
     if (!(in.fire || in.mouse) || p->fire > 0 || (gun != RIG && melee(p)))
@@ -331,7 +332,7 @@ static void detonate(Shot *s, Enemy *direct)
             e->fall = .72f;
     }
     for (int j = 0; j < CRATES; j++)
-        if (game.crates[j].hp && hypotf(game.crates[j].x - s->x, 13 - s->y) < fminf(80, radius))
+        if (game.crates[j].hp && hypotf(game.crates[j].x - s->x, game.crates[j].y + 13 - s->y) < fminf(80, radius))
             breakCrate(&game.crates[j]);
     if (!grenade)
     {
@@ -419,7 +420,7 @@ static void friendlyShot(Shot *s, float dt)
     for (int j = 0; j < CRATES; j++)
     {
         Crate *b = &game.crates[j];
-        if (!b->hp || !overlap(s, b->x, 13, 14, 15))
+        if (!b->hp || !overlap(s, b->x, b->y + 13, 14, 15))
             continue;
         if (explosive)
         {

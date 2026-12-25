@@ -1,4 +1,5 @@
 #include "combat.h"
+#include "sluice.h"
 
 Game game;
 static Game arena;
@@ -55,7 +56,7 @@ static void resetStage(Stage stage, int score, Mode mode)
         for (int i = 0; i < CRATES && m->crates[i].x; i++)
         {
             Cache c = m->crates[i];
-            game.crates[i] = (Crate){c.x, 3, c.gear};
+            game.crates[i] = (Crate){c.x, 3, c.gear, .y = c.y};
         }
         for (int i = 0; i < m->count; i++)
         {
@@ -261,6 +262,15 @@ static void moveHero(Input in, float dt)
     Pilot *p = &game.hero;
     p->slide -= dt;
     p->slideCooldown -= dt;
+    p->ledgeTime -= dt;
+    if (p->onDeck && in.duck && in.jump)
+    {
+        // Start just below the grate so the descending collision skips it.
+        p->onDeck = in.jump = false;
+        p->ledgeTime = p->jump = 0;
+        p->y -= 1;
+        p->vy = -86;
+    }
     if (in.duck && in.jump && !p->y && game.gear != RIG && game.mode == PLAY)
     {
         in.jump = false;
@@ -277,7 +287,7 @@ static void moveHero(Input in, float dt)
         }
     }
     bool sliding = p->slide > 0;
-    p->duck = (in.duck || sliding) && p->y == 0;
+    p->duck = (in.duck || sliding) && grounded(*p);
     p->flash -= dt;
     p->shield -= dt;
     p->fire -= dt;
@@ -286,16 +296,29 @@ static void moveHero(Input in, float dt)
     if (in.dir && !sliding)
         p->dir = in.dir;
     p->walk = in.dir && !p->duck;
-    if (p->jump > 0 && p->y == 0)
+    if (p->jump > 0 && (grounded(*p) || p->ledgeTime > 0))
     {
         p->vy = 272;
-        p->jump = 0;
+        p->jump = p->ledgeTime = 0;
+        p->onDeck = false;
         p->duck = false;
         cue(JUMP);
     }
+    float speed = sliding ? p->dir * 246 : in.dir * (p->duck ? 43 : 125);
+    p->x = limit(p->x + speed * dt, 20, mission()->exitX + 27);
+    if (boss()->hp > 0)
+        p->x = fminf(p->x, boss()->x - 54);
     p->vy -= 537 * dt;
-    p->y = fmaxf(0, p->y + p->vy * dt);
-    if (!p->y)
+    float y = p->y + p->vy * dt;
+    float floor = landingHeight(p->x, p->y, y);
+    if (p->onDeck && !floor)
+    {
+        p->ledgeTime = .075f;
+        p->duck = false;
+    }
+    p->onDeck = floor > 0;
+    p->y = fmaxf(floor, y);
+    if (grounded(*p))
     {
         if (p->vy < -100)
             cue(LAND);
@@ -303,14 +326,10 @@ static void moveHero(Input in, float dt)
             cue(FOOT);
         p->vy = 0;
     }
-    float speed = sliding ? p->dir * 246 : in.dir * (p->duck ? 43 : 125);
-    p->x = limit(p->x + speed * dt, 20, mission()->exitX + 27);
-    if (boss()->hp > 0)
-        p->x = fminf(p->x, boss()->x - 54);
     for (int i = 0; i < CRATES; i++)
     {
         Crate b = game.crates[i];
-        if (b.hp && p->y < 25 && fabsf(p->x - b.x) < 21)
+        if (b.hp && !b.y && p->y < 25 && fabsf(p->x - b.x) < 21)
             p->x = b.x + (p->x < b.x ? -21 : 21);
     }
     for (int i = 0; i < mission()->count; i++)

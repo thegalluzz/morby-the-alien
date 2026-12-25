@@ -719,13 +719,16 @@ static int promptPad(void)
     case RUN_HINT: return 1;
     case DIVE_HINT:
     case CHARGE_HINT:
-    case DUCK_HINT: return 2;
+    case DUCK_HINT:
+    case DROP_HINT: return 2;
     case GRENADE_HINT: return game.bombs ? 3 : 2;
     case JUMP_HINT:
+    case CATWALK_HINT:
     case LOW_HINT:
     case VENT_HINT: return 4;
     case FIRE_HINT:
     case AIM_HINT:
+    case WINDOW_HINT:
     case LASER_HINT:
     case SCOPE_HINT:
     case CORE_HINT: return 5;
@@ -746,6 +749,9 @@ static void fieldPrompt(void)
         action = grenade ? "LOB A GRENADE" : "SHOOT THE LOW VENT";
         break;
     case JUMP_HINT: key = touch ? "JUMP" : "SPACE"; action = "CLEAR THE SHOCKWAVE"; break;
+    case CATWALK_HINT: key = touch ? "JUMP" : "SPACE"; action = "TAKE THE HIGH ROUTE"; break;
+    case DROP_HINT: key = touch ? "DUCK + JUMP" : "S + SPACE"; action = "DROP THROUGH"; break;
+    case WINDOW_HINT: key = touch ? "DRAG FIRE UP" : "W + J / AIM"; action = "HIT THE GUNNER"; break;
     case AIM_HINT: key = touch ? "DRAG FIRE UP" : "W + J / AIM"; action = "HIT THE DRONE"; break;
     case DUCK_HINT: key = touch ? "DUCK" : "S"; action = "DUCK UNDER THE BEAM"; break;
     case DIVE_HINT: key = touch ? "DUCK" : "S"; action = "DUCK UNDER THE RAIDER"; break;

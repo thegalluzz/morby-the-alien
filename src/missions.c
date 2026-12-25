@@ -122,7 +122,7 @@ static const Spawn fortress[] = {
 const Mission missions[STAGES] = {
     [FLOODGATE] = {"FLOODGATE", "WARDEN", "RECOVER ALL THREE PARTS",
                    "REPAIR YOUR SHIP BEFORE THE GATE CLOSES", "SHIP", 255, 13920, 160,
-                   {{258}, {735}, {1570, KIT}, {2660}, {3420, KIT}, {3920, KIT}, {4460},
+                   {{258}, {735}, {502, KIT, 54}, {1570, KIT}, {2660}, {3420, KIT}, {3920, KIT}, {4460},
                     {5360, KIT}, {6030}, {7200, VULCAN}, {8510, KIT}, {9350, FLAMER}, {9980, KIT},
                     {10640}, {10900}, {12020, VULCAN}, {12590}, {13380, KIT}}, WAVE(forest)},
     [STARBASE] = {"STARBASE", "THE JAILOR", "DESTROY BOTH COOLANT RELAYS",
@@ -171,6 +171,10 @@ static Hint opportunity(void)
             return RUN_HINT;
         if (p.x > 140 && p.x < game.crates[0].x && game.crates[0].hp && p.fire <= 0)
             return FIRE_HINT;
+        if (p.x > 271 && p.x < 446 && !p.y)
+            return CATWALK_HINT;
+        if (p.onDeck && !(game.shown & (1u << DROP_HINT)))
+            return DROP_HINT;
         // A jump clears about 0.8 seconds of fire. Wait for the rounds to
         // approach so an immediate jump clears both, even if the gunner died.
         if (!p.y)

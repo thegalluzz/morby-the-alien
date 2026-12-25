@@ -89,6 +89,19 @@ typedef enum
     JET_SUIT,
     BLAST_SUIT,
     CHARGE_WHEEL,
+    // sluice.bin
+    CATWALK,
+    TRESTLE,
+    PUMP_HOUSE,
+    GALLERY,
+    SLAT,
+    LIFT,
+    SHUTTER_GATE,
+    SHEAR_PIN,
+    DREDGER_HULL,
+    RAM,
+    DROPSHIP,
+    DEMO_PACK,
     MESH_COUNT
 } ModelId;
 

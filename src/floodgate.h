@@ -79,11 +79,13 @@ typedef struct
 {
     int x;
     Gear gear;
+    int y;
 } Cache;
 typedef enum
 {
     NO_HINT, RUN_HINT, FIRE_HINT, GRENADE_HINT, JUMP_HINT, AIM_HINT, DUCK_HINT,
-    LASER_HINT, SCOPE_HINT, VENT_HINT, CORE_HINT, DIVE_HINT, CHARGE_HINT, LOW_HINT
+    LASER_HINT, SCOPE_HINT, VENT_HINT, CORE_HINT, DIVE_HINT, CHARGE_HINT, LOW_HINT,
+    CATWALK_HINT, DROP_HINT, WINDOW_HINT
 } Hint;
 typedef enum
 {
@@ -205,9 +207,11 @@ typedef struct
 {
     float x, y, vy, aim, shield, flash, fire, recoil, jump;
     float throwing, slash, comboTime, slide, slideCooldown, hiss;
+    float ledgeTime;
     int dir, hp, combo;
-    bool walk, duck, kicked, underhand;
+    bool walk, duck, kicked, underhand, onDeck;
 } Pilot;
+static inline bool grounded(Pilot p) { return !p.y || p.onDeck; }
 typedef struct
 {
     float stride, hip, kick, x, y, dx, dy, tipX, tipY;
@@ -226,6 +230,7 @@ typedef struct
     int hp;
     Gear gear;
     bool taken;
+    float y;
 } Crate;
 typedef struct
 {
