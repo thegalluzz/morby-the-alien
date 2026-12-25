@@ -220,6 +220,13 @@ typedef enum
     RAIL_SHOT,
     SCATTER_SHOT,
     ARM_UP,
+    STOMP_KICK,
+    MARCH_SNARE,
+    CRASH,
+    PICK_BASS,
+    HORN,
+    POWER_CHORD,
+    LEAD_GUITAR,
     SOUND_COUNT
 } Cue;
 typedef struct
@@ -353,10 +360,12 @@ extern const char *gearNames[];
 Attack nextAttack(Enemy e);
 float grenadeRange(void);
 typedef enum { DISPLAY_AUTO, DISPLAY_ARCADE, DISPLAY_TV, DISPLAY_SHARP, DISPLAY_COUNT } DisplayMode;
+typedef enum { MUSIC_ARCADE, MUSIC_ORIGINAL, MUSIC_OFF, SOUNDTRACKS } Soundtrack;
 typedef struct
 {
     int volume;
-    bool muted, screenShake, musicOff;
+    bool muted, screenShake;
+    Soundtrack soundtrack;
     DisplayMode display;
     HintMode hints;
 } Settings;

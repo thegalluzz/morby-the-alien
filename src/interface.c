@@ -16,7 +16,7 @@ typedef struct
     Rectangle less, track, more, mute;
 } VolumeControls;
 static const VolumeControls optionsVolume = {
-    {132, 100, 28, 27}, {164, 100, 184, 27}, {352, 100, 28, 27}, {122, 132, 76, 27}};
+    {122, 111, 28, 27}, {154, 111, 204, 27}, {362, 111, 28, 27}, {229, 82, 65, 26}};
 static const VolumeControls quickVolume = {
     {289, 4, 23, 24}, {313, 4, 86, 24}, {400, 4, 23, 24}, {427, 4, 23, 24}};
 static const Rectangle audioButton = {412, 6, 65, 22}, volumeBar = {288, 3, 190, 26}, closeVolume = {454, 4, 23, 24};
@@ -28,7 +28,8 @@ static const Rectangle displays[DISPLAY_COUNT] = {
     {188, 40, 40, 26}, {232, 40, 52, 26}, {288, 40, 51, 26}, {343, 40, 47, 26}};
 static const Rectangle hintModes[HINT_MODES] = {{232, 181, 46, 26}, {282, 181, 61, 26}, {347, 181, 43, 26}};
 static double displayUntil;
-static Rectangle music = {204, 132, 88, 27}, shake = {298, 132, 92, 27};
+static const Rectangle musicModes[SOUNDTRACKS] = {{212, 145, 58, 26}, {274, 145, 69, 26}, {347, 145, 43, 26}};
+static Rectangle shake = {298, 82, 92, 26};
 static Rectangle back = {270, 235, 110, 27}, silent = {396, 6, 108, 22};
 static Rectangle bindings = {132, 235, 124, 27}, pauseKeys = {192, 175, 128, 28};
 static Rectangle keyboardTab = {171, 15, 137, 27}, touchTab = {312, 15, 72, 27}, closeKeys = {399, 15, 90, 27};
@@ -299,11 +300,13 @@ static void adjustSettings(const bool *key)
         }
     int step = volumeStep(key, optionsVolume.track) + key[KEY_RIGHT] - key[KEY_LEFT];
     adjustVolume(&optionsVolume, step, key[KEY_M]);
-    if (clicked(music) || key[KEY_B])
-    {
-        settings.musicOff = !settings.musicOff;
-        cue(BLIP);
-    }
+    for (int i = 0; i < SOUNDTRACKS; i++)
+        if (clicked(musicModes[i]) || (key[KEY_B] && i == ((int)settings.soundtrack + 1) % SOUNDTRACKS))
+        {
+            settings.soundtrack = i;
+            cue(BLIP);
+            break;
+        }
     if (clicked(shake) || key[KEY_S])
     {
         settings.screenShake = !settings.screenShake;
@@ -682,13 +685,15 @@ static void settingsPanel(void)
     label(settings.display == DISPLAY_AUTO ? "SHARP GAMEPLAY / ARCADE MENUS + CUTSCENES"
                                            : TextFormat("%s ON ALL SCREENS", displayNames[settings.display]),
           256, 70, 1, MINT, true);
-    label("MASTER VOLUME", 132, 86, 1, CREAM, false);
-    label(TextFormat("%d%%", settings.volume), 360, 86, 1, MINT, true);
-    volumeSlider(&optionsVolume, 113);
-    button(optionsVolume.mute, silentVolume() ? "UNMUTE" : "MUTE", false);
-    button(music, settings.musicOff ? "MUSIC OFF" : "MUSIC ON", false);
-    button(shake, settings.screenShake ? "SHAKE ON" : "SHAKE OFF", false);
-    label(touch ? "DRAG TO ADJUST VOLUME" : "ARROWS VOLUME   M MUTE   B MUSIC   S SHAKE", 256, 164, 1, CREAM, true);
+    label("VOLUME", 122, 90, 1, CREAM, false);
+    label(TextFormat("%d%%", settings.volume), 196, 90, 1, MINT, true);
+    button(optionsVolume.mute, TextFormat("%s%s", silentVolume() ? "UNMUTE" : "MUTE", touch ? "" : " M"), false);
+    button(shake, TextFormat("SHAKE %s%s", settings.screenShake ? "ON" : "OFF", touch ? "" : " S"), false);
+    volumeSlider(&optionsVolume, 124);
+    static const char *tracks[] = {"ARCADE", "ORIGINAL", "OFF"};
+    label(touch ? "MUSIC" : "MUSIC B", 122, 153, 1, CREAM, false);
+    for (int i = 0; i < SOUNDTRACKS; i++)
+        button(musicModes[i], tracks[i], settings.soundtrack == (Soundtrack)i);
     static const char *names[] = {"AUTO", "ALWAYS", "OFF"};
     static const char *help[] = {"HIDE EACH TIP ONCE YOU USE THE MOVE", "REPEAT TIPS AT EACH ENCOUNTER",
                                  "ONLY SHOW OBJECTIVES AND WARNINGS"};

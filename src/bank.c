@@ -16,7 +16,9 @@ static const float duration[SOUND_COUNT] = {
     [KEYS] = 1.8f,       [STRINGS] = 3.1f,   [BRASS] = 1.6f,       [PLUCK] = 1.3f,
     [GUITAR] = .97f,     [REED] = 1.72f,     [GRENADE_BLAST] = 1.26f,
     [KNIFE] = .27f,      [SPIN] = .13f,      [DISCHARGE] = .36f,    [RAIL_SHOT] = .73f,
-    [SCATTER_SHOT] = .54f, [ARM_UP] = .53f
+    [SCATTER_SHOT] = .54f, [ARM_UP] = .53f,
+    [STOMP_KICK] = .43f, [MARCH_SNARE] = .42f, [CRASH] = 1.65f, [PICK_BASS] = 1.15f,
+    [HORN] = 2.4f, [POWER_CHORD] = 1.6f, [LEAD_GUITAR] = 2.6f
 };
 
 static float wave(float cycles) { return sinf(2 * PI * cycles); }
@@ -196,6 +198,40 @@ static float synth(Cue id, float t, float u, Noise *n)
     case REED:
         p = z + .037f * wave(5.3f * t);
         return (wave(p) + .46f * wave(3 * p) + .2f * wave(5 * p) + .06f * mid) * rise(t, 21) * expf(-2 * t);
+    // The kick's pitch drop and the snare's short wire rattle leave room
+    // for the next stroke in a fast roll.
+    case STOMP_KICK:
+        p = 54 * t + 2.65f * rise(t, 62);
+        return tanhf(1.7f * wave(p) + .42f * wave(2 * p)) * expf(-13 * t) +
+               (.57f * high + .27f * wave(1940 * t)) * expf(-185 * t);
+    case MARCH_SNARE:
+        p = 213 * t + .52f * rise(t, 88);
+        return tanhf(1.38f * wave(p) + .57f * wave(1.69f * p) + .83f * mid) * expf(-30 * t) +
+               tanhf(1.3f * high + .6f * mid) * expf(-15 * t);
+    case CRASH:
+        return (.85f * high + .24f * mid + .13f * wave(3748 * t + 2 * wave(1325 * t)) +
+                .12f * wave(5530 * t + 3 * wave(863 * t))) * rise(t, 180) * expf(-3.55f * t);
+    case PICK_BASS:
+        p = .25f * z + .09f * rise(t, 90);
+        return (wave(p) + .53f * wave(2 * p) + .28f * wave(3 * p) +
+                (.42f * wave(5 * p) + .26f * wave(8 * p) + .21f * mid) * expf(-29 * t)) * expf(-2.6f * t);
+    case HORN:
+        // A short scoop into the note, then vibrato on the held notes.
+        p = z - .32f * rise(t, 58) + .049f * wave(5.3f * t) * rise(t, 3);
+        return (wave(p) + .77f * wave(2 * p) + .58f * wave(3 * p) + .38f * wave(4 * p) +
+                (.31f * wave(5 * p) + .27f * wave(6 * p) + .17f * wave(8 * p)) * expf(-4 * t) +
+                .38f * wave(1.004f * p) + .15f * mid * expf(-24 * t)) * rise(t, 100) * expf(-.92f * t);
+    case POWER_CHORD:
+        // Distort the root and fifth together, with a detuned second take.
+        p = .25f * z + .12f * rise(t, 58);
+        return (tanhf(2.4f * (wave(p) + .78f * wave(1.5f * p) + .4f * wave(2.002f * p) +
+                              .24f * wave(4 * p) + .22f * mid * expf(-52 * t))) +
+                .45f * tanhf(2 * wave(1.006f * p) + 1.4f * wave(1.497f * p))) * expf(-2.55f * t);
+    case LEAD_GUITAR:
+        p = z - .84f * rise(t, 32) + .091f * wave(5.9f * t) * rise(t, 4);
+        return (tanhf(2.1f * wave(p) + .84f * wave(2 * p) + .57f * wave(3 * p) +
+                      .33f * wave(5 * p) + .2f * high * expf(-42 * t)) +
+                .36f * wave(2.005f * p)) * rise(t, 220) * expf(-1.17f * t);
     default:
         return 0;
     }

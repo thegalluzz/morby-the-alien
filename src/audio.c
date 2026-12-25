@@ -75,7 +75,11 @@ static Arrangement arrangement(void)
         track = DEFEAT;
     else if (mode == ESCAPED)
         track = PAYDAY;
-    return (Arrangement){track, game.stage, boss()->phase, paused, settings.musicOff};
+    Soundtrack soundtrack = settings.soundtrack;
+    if (soundtrack == MUSIC_ARCADE && track != MENU &&
+        !(game.stage == FLOODGATE && (track == RUN || track == DUEL)))
+        soundtrack = MUSIC_ORIGINAL;
+    return (Arrangement){track, game.stage, boss()->phase, paused, soundtrack};
 }
 
 void updateAudio(void)
@@ -83,7 +87,7 @@ void updateAudio(void)
     Arrangement next = arrangement(), last = pending.song;
     unsigned end = atomic_load(&written);
     if (pending.count || next.track != last.track || next.stage != last.stage || next.phase != last.phase ||
-        next.paused != last.paused || next.musicOff != last.musicOff)
+        next.paused != last.paused || next.soundtrack != last.soundtrack)
     {
         if (end - atomic_load(&played) == QUEUE)
         {
@@ -124,8 +128,12 @@ static void voice(Cue id, float rate, float level, float pan, int frames, bool m
 
 void note(Cue id, int semitones, float level, float pan, float seconds)
 {
-    if (!current.musicOff)
-        voice(id, exp2f(semitones / 12.f), level, pan, (int)(seconds * RATE), true);
+    if (current.soundtrack == MUSIC_OFF)
+        return;
+    // Leave room for gunfire, and keep the title quieter than the mission.
+    if (current.soundtrack == MUSIC_ARCADE)
+        level *= current.track == MENU ? .76f : .89f;
+    voice(id, exp2f(semitones / 12.f), level, pan, (int)(seconds * RATE), true);
 }
 
 void ambience(Cue id, float pitch, float level, float pan)
@@ -160,12 +168,13 @@ static void receive(const Command *cmd)
 {
     Arrangement next = cmd->song;
     bool change = next.track != current.track || next.stage != current.stage;
+    bool switchMusic = next.soundtrack != current.soundtrack;
     bool cut = change && (current.track == TRANSITION || current.track == OPENING ||
                           next.track == OPENING || next.track == TRANSITION || next.track == MENU);
     for (int i = 0; i < count; i++)
     {
         Voice *v = &voices[i];
-        if (cut || next.paused || (v->music && (change || next.musicOff)))
+        if (cut || next.paused || (v->music && (change || switchMusic)))
             if (v->remaining > RATE / 50)
                 v->remaining = RATE / 50;
     }
@@ -174,6 +183,9 @@ static void receive(const Command *cmd)
         step = 0;
         untilStep = 0;
     }
+    else if (switchMusic)
+        // Keep the beat and leave environmental sounds and attack cues alone.
+        untilStep *= (double)tempo(current) / tempo(next);
     current = next;
     for (int i = 0; i < cmd->count; i++)
         effect(cmd->effects[i]);

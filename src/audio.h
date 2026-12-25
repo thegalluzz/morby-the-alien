@@ -21,7 +21,8 @@ typedef struct
     Track track;
     Stage stage;
     int phase;
-    bool paused, musicOff;
+    bool paused;
+    Soundtrack soundtrack;
 } Arrangement;
 
 void buildBank(Sample bank[SOUND_COUNT]);
@@ -30,7 +31,8 @@ void mixAudio(void *data, unsigned frames);
 void freeMixer(void);
 int tempo(Arrangement song);
 void scoreStep(Arrangement song, int step);
-// Pitched instruments are sampled at middle C (bass and guitar two octaves below).
+void arcadeStep(Arrangement song, int bar, int s);
+// Bass and rhythm guitar are sampled at C2, other pitched instruments at C4.
 void note(Cue id, int semitones, float level, float pan, float seconds);
 void ambience(Cue id, float pitch, float level, float pan);
 

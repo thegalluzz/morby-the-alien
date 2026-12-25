@@ -15,6 +15,12 @@ static const Chord changes[STAGES][8] = {
 
 int tempo(Arrangement song)
 {
+    if (song.soundtrack == MUSIC_ARCADE)
+    {
+        if (song.track == MENU) return 128;
+        if (song.track == RUN) return 156;
+        if (song.track == DUEL) return 180 + 6 * song.phase;
+    }
     static const int bpm[] = {126, 134, 112, 142};
     switch (song.track)
     {
@@ -67,9 +73,6 @@ static void missionScore(Arrangement song, int bar, int s)
     bool duel = song.track == DUEL, rush = song.track == EVACUATE;
     Chord c = changes[stage][(bar + (duel ? 4 : 0)) % 8];
     int r = c.root;
-    landscape(stage, bar, s);
-    if (duel && !bar && !s)
-        ambience(BOSS_CALL, .88f + stage * .08f, .34f, 0);
     drums(bar, s, duel || rush || stage == INFERNO);
     if (!s && (bar % 4 == 0 || bar % 4 == 3 || duel))
         pad(c, .094f);
@@ -163,6 +166,15 @@ static void filmScore(Arrangement song, int bar, int s)
 void scoreStep(Arrangement song, int step)
 {
     int bar = step / 16, s = step % 16;
+    if (song.track == MENU || song.track == RUN || song.track == DUEL || song.track == EVACUATE)
+        landscape(song.stage, bar, s);
+    if (song.track == DUEL && !step)
+        ambience(BOSS_CALL, .88f + song.stage * .08f, .34f, 0);
+    if (song.soundtrack == MUSIC_ARCADE)
+    {
+        arcadeStep(song, bar, s);
+        return;
+    }
     switch (song.track)
     {
     case RUN:
@@ -197,7 +209,8 @@ void scoreStep(Arrangement song, int step)
     case MENU:
     {
         Chord c = changes[FLOODGATE][bar % 8];
-        landscape(song.stage, bar, s);
+        if (song.track != MENU)
+            landscape(song.stage, bar, s);
         if (!s)
         {
             pad(c, .115f);
