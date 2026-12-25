@@ -42,6 +42,7 @@ static bool clicked(Rectangle rect) { return pressed && CheckCollisionPointRec(c
 static bool pending, pendingLob, pendingFire;
 static Vector2 points[32], pressAt, mouseAt, lobAt, fireStart;
 static int pointCount, pointerId, fireId;
+static double firePressedAt;
 static Vector2 canvasPoint(int x, int y)
 {
     double w, h;
@@ -67,6 +68,7 @@ static bool touchEvent(int event, const EmscriptenTouchEvent *e, void *unused)
             {
                 fireStart = v;
                 fireId = p.identifier;
+                firePressedAt = GetTime();
                 firing = pendingFire = true;
             }
         }
@@ -315,6 +317,7 @@ void handleInput(Input *input)
 {
     static bool oldJump, oldBomb, blockClick;
     Vector2 previous = cursor;
+    bool choosingSalvo = false;
 #ifdef PLATFORM_WEB
     if (!IsWindowFocused())
     {
@@ -323,7 +326,12 @@ void handleInput(Input *input)
     }
     bool lob = pendingLob, trigger = pendingFire || firing;
     Vector2 target = lobAt;
-    pendingLob = pendingFire = false;
+    // Let an upward drag select a salvo before spending the first rocket.
+    // A quick tap fires on release; holding still starts ordinary fire.
+    choosingSalvo = pendingFire && firing && game.gear == LAUNCHER && game.ammo >= 3 &&
+                    GetTime() - firePressedAt < .15 && hypotf(fireDelta.x, fireDelta.y) <= 9;
+    pendingFire = choosingSalvo;
+    pendingLob = false;
     pressed = pending;
     pending = false;
     cursor = pressed ? pressAt : touch ? pointerAt : mouseAt;
@@ -464,7 +472,7 @@ void handleInput(Input *input)
     input->bomb = input->lob || key[KEY_E] || (bomb && !oldBomb);
     oldJump = jump;
     oldBomb = bomb;
-    input->fire = key[KEY_J] || IsKeyDown(KEY_J) || (touch && (trigger || holding(pad[5])));
+    input->fire = key[KEY_J] || IsKeyDown(KEY_J) || (touch && !choosingSalvo && (trigger || holding(pad[5])));
     if (touch && trigger && hypotf(fireDelta.x, fireDelta.y) > 9)
     {
         input->aimX = fireDelta.x;
@@ -818,7 +826,7 @@ static void status(void)
     {
         const char *effect[] = {"", "RAPID FIRE", "CHAIN LIGHTNING", "PIERCES ARMOR",
                                  "CLOSE RANGE", "ARMORED CANNON", "DUCK + FIRE   BURN THE FLOOR",
-                                 "AIM UP   3 GUIDED ROCKETS"};
+                                 touch ? "DRAG FIRE UP   3 GUIDED ROCKETS" : "AIM UP   3 GUIDED ROCKETS"};
         label(TextFormat("%s   %s", gearNames[game.pickup], effect[game.pickup]), 256, 69, 1, MINT, true);
     }
     float x = objective() - game.cam;

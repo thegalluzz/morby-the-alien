@@ -316,6 +316,15 @@ static void checkHeavyWeapons(void)
         projectiles(step);
     for (int i = 0; i < 3; i++)
         assert(game.shots[i].live && game.shots[i].target == -1 && game.shots[i].vx > 0);
+
+    // Aim assist may lower the muzzle to a distant drone. The gesture still
+    // chooses the three-rocket attack.
+    startStage(FLOODGATE, 0);
+    pack[0] = (Enemy){.type = DRONE, .x = 361, .y = 81, .hp = 3};
+    game.gear = LAUNCHER;
+    game.ammo = 9;
+    armPilot((Input){.fire = true, .aimY = 62}, step);
+    assert(game.hero.aim < .5f && liveShots(SEEKER) == 3 && game.ammo == 6);
 }
 
 static void setUpAttack(Stage stage, Attack attack)

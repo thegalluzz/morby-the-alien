@@ -272,7 +272,8 @@ void armPilot(Input in, float dt)
     if (!(in.fire || in.mouse) || p->fire > 0 || (gun != RIG && melee(p)))
         return;
 
-    bool guided = gun == LAUNCHER && game.ammo >= 3 && (in.up || p->aim > .5f);
+    bool guided = gun == LAUNCHER && game.ammo >= 3 &&
+                  (in.up || in.aimY > fabsf(in.aimX) || p->aim > .5f);
     p->recoil = gun == FLAMER ? .036f : .09f;
     Pose a = pose(*p);
     bool fired = false;
