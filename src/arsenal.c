@@ -327,7 +327,8 @@ static void detonate(Shot *s, Enemy *direct)
     float radius = grenade ? 108 : s->kind == CHARGE ? 78 : s->kind == ROCKET ? 63 : 36;
     int damage = grenade ? 10 : s->kind == CHARGE ? 4 : s->kind == ROCKET ? 6 : 3;
     int bossDamage = grenade ? 7 : s->kind == ROCKET ? 5 : 2;
-    s->live = false;
+    // Keep this slot occupied until damage has been resolved. Cutting a
+    // hoist in the blast creates a new projectile in the same pool.
     for (int j = 0; j < mission()->count; j++)
     {
         Enemy *e = &game.foes[j];
@@ -342,6 +343,7 @@ static void detonate(Shot *s, Enemy *direct)
         if (game.crates[j].hp && !barricaded(game.crates[j].x) &&
             hypotf(game.crates[j].x - s->x, game.crates[j].y + 13 - s->y) < fminf(80, radius))
             breakCrate(&game.crates[j]);
+    s->live = false;
     if (!grenade)
     {
         blast(s->x, s->y, false);

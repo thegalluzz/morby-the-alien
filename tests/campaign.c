@@ -268,6 +268,20 @@ static void checkBreach(void)
             strike(&game.foes[i], enemyHP(PIN));
     tick((Input){0}, step);
     assert(!pinsLeft() && game.crossing.lift > 0); // No need to kill the flankers.
+
+    // A grenade hitting the bunker can cut the hoist as well. The first
+    // blast stays at the bunker; only the second one reaches the low pin.
+    arrive(OUTER_WALL);
+    for (int i = 0; i < 110; i++)
+        tick((Input){0}, step);
+    tick((Input){.bomb = true, .lob = true, .lobX = 340}, step);
+    for (int i = 0; i < 110 && !liveShots(FALLING_PACK); i++)
+        tick((Input){0}, step);
+    assert(liveShots(FALLING_PACK) == 1 && pinsLeft() == 2 && game.blastTime > 0);
+    float first = game.blastX;
+    for (int i = 0; i < 45; i++)
+        tick((Input){0}, step);
+    assert(!liveShots(FALLING_PACK) && pinsLeft() == 1 && game.blastX > first + 40);
 }
 
 static void checkCarrier(void)
