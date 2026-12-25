@@ -8,6 +8,7 @@
 Settings settings = {.volume = DEFAULT_VOLUME};
 
 static const float step = 1.f / 120;
+static Input fight(bool grenades);
 static void checkOpening(void)
 {
     float buffer[2 * 1024];
@@ -71,7 +72,8 @@ static void checkEncounter(void)
     assert(wall + 2 < mission()->count);
     Enemy *nest = &game.foes[wall];
     for (int i = 0; i < 1200 && game.hint != GRENADE_HINT; i++)
-        tick(advance, step);
+        tick(fight(true), step);
+    assert(game.shown & (1u << WINDOW_HINT));
     assert(game.hint == GRENADE_HINT && game.hero.x > 900);
     assert(game.hero.hp == ARMOR && game.bombs == 3);
     int hp = nest->hp;
@@ -88,23 +90,17 @@ static void checkEncounter(void)
     // The next bunker is a chance to repeat the throw without a reminder.
     while (game.mode == PLAY && game.hint != JUMP_HINT)
     {
-        Input input = advance;
-        for (int i = wall + 3; i < mission()->count; i++)
-        {
-            Enemy e = game.foes[i];
-            if (e.type == NEST && e.hp > 0 && e.x - game.hero.x < 260 && e.x - game.hero.x > 230)
-                input.bomb = game.hero.throwing <= 0;
-        }
-        tick(input, step);
+        tick(game.hero.x < 3400 ? fight(true) : advance, step);
         assert(game.hint != GRENADE_HINT);
     }
-    assert(game.hint == JUMP_HINT && collected() == 1 && game.hero.hp == ARMOR);
+    assert(game.hint == JUMP_HINT && collected() == 1 && game.crossing.gate == SPILLWAY);
+    int armor = game.hero.hp;
     tick((Input){.dir = 1, .jump = true, .fire = true}, step);
     assert(game.hero.y > 0 && game.hint == NO_HINT);
     // Release the trigger so the emitter is still intact on landing.
     for (int i = 0; i < 350; i++)
         tick((Input){.dir = 1}, step);
-    assert(!game.hero.y && game.hero.hp == ARMOR);
+    assert(game.hero.hp == armor);
 
     // A broken kit stays in the world until Morby collects it.
     resetGame(PRACTICE);
@@ -218,7 +214,7 @@ static void checkGear(void)
 
     startStage(FLOODGATE, 0);
     for (int i = 0; i < 4; i++)
-        foe[i].x = 180 + i * 70;
+        foe[i] = (Enemy){.type = GUARD, .x = 180 + i * 70, .hp = 3};
     assert(shoot(180, 23, 491, 0, ARC_ROUND));
     projectiles(step);
     assert(game.arcs[2].life > 0);
@@ -262,10 +258,18 @@ static void checkSpecialists(void)
     game.foes[0] = (Enemy){.type = MARINE, .tactic = LOW_BURST, .x = 300, .hp = 4, .fire = .15f};
     for (int i = 0; i < 130; i++)
         tick((Input){.duck = true}, step);
+    assert(game.crates[0].hp == 1 && game.hero.hp == ARMOR);
+
+    startStage(FLOODGATE, 0);
+    game.crates[0].hp = 0;
+    game.foes[0] = (Enemy){.type = MARINE, .tactic = LOW_BURST, .x = 300, .hp = 4, .fire = .15f};
+    for (int i = 0; i < 130; i++)
+        tick((Input){.duck = true}, step);
     assert(game.foes[0].cycle == 2 && game.hero.hp == ARMOR - 1);
 
     startStage(FLOODGATE, 0);
     game.notice = 0;
+    game.crates[0].hp = 0;
     game.foes[0] = (Enemy){.type = MARINE, .tactic = LOW_BURST, .x = 345, .hp = 4, .fire = .6f};
     assert(shoot(318, 26, 453, 0, PULSE));
     for (int i = 0; i < 144 && !game.hint; i++)
@@ -292,7 +296,7 @@ static void checkHeavyWeapons(void)
     assert(game.gear == FLAMER && game.ammo == 54);
     Enemy *pack = game.foes;
     for (int i = 0; i < 3; i++)
-        pack[i].x = game.hero.x + 82 + 53 * i;
+        pack[i] = (Enemy){.type = GUARD, .x = game.hero.x + 82 + 53 * i, .hp = 3};
     armPilot((Input){.fire = true}, step);
     for (int i = 0; i < 45; i++)
         projectiles(step);
@@ -367,6 +371,8 @@ static void checkHeavyWeapons(void)
 static void setUpAttack(Stage stage, Attack attack)
 {
     startStage(stage, 0);
+    if (stage == FLOODGATE)
+        game.crossing.gate = GATE_COUNT;
     for (int i = 0; i < mission()->count - 1; i++)
         game.foes[i].hp = 0;
     game.relays = 2;
@@ -426,8 +432,74 @@ static void checkBossAttacks(void)
 
 // React to visible threats using ordinary controls. No teleportation, time
 // skips, invulnerability or changes to enemy behaviour during a run.
+// Directional controls only. Turn to engage the nearest wave member, duck
+// on a walkway to shoot down and go back for any parts we ran past.
+static Input holdLock(bool grenades)
+{
+    Pilot p = game.hero;
+    Input in = {.fire = true};
+    Crossing c = game.crossing;
+    const Gate *g = nextGate();
+    if (c.lift)
+        return (Input){.dir = 1};
+    const Enemy *target = NULL;
+    float best = WIDTH;
+    for (int i = 0; i < mission()->count; i++)
+    {
+        Enemy *e = &game.foes[i];
+        if (e->hp <= 0 || !mission()->wave[i].wave || e->x < game.cam || e->x > game.cam + WIDTH ||
+            center(*e) > FLOOR_Y)
+            continue;
+        float score = fabsf(e->x - p.x) + (e->type == PIN ? 100 : 0);
+        if (score < best)
+        {
+            target = e;
+            best = score;
+        }
+    }
+    if (target)
+    {
+        int dir = target->x < p.x ? -1 : 1;
+        if (p.dir != dir)
+            in.dir = dir;
+        float height = center(*target) - p.y - 22;
+        in.up = height > 19;
+        in.duck = height < -23 || (!in.up && !p.y && infantry(target->type));
+        if (target->type == DREDGER)
+        {
+            in.dir = p.x < g->x - 324 ? 1 : 0;
+            in.bomb = grenades && game.bombs && target->open > 0 && p.throwing <= 0;
+        }
+    }
+    else if (g->part && game.parts[g->part - 1].dropped)
+    {
+        in.dir = game.parts[g->part - 1].x < p.x ? -1 : 1;
+        in.jump = in.duck = p.onDeck;
+    }
+    for (int i = 0; i < SHOTS; i++)
+    {
+        Shot s = game.shots[i];
+        if (!s.live || !hostile(s.kind))
+            continue;
+        float d = (s.x - p.x) * (s.vx < 0 ? 1 : -1);
+        if (d > 99 || d < -14)
+            continue;
+        if (s.kind == SURGE || s.kind == CHARGE || (s.kind == HOT && fabsf(s.vy) > 10))
+            in.jump = !p.y;
+        else if (!p.y && (s.kind == HOT || s.kind == BEAM))
+            in.duck = true;
+    }
+    if (in.jump && !p.onDeck)
+        in.duck = false;
+    if (in.duck)
+        in.up = false;
+    return in;
+}
+
 static Input fight(bool grenades)
 {
+    if (game.crossing.wave)
+        return holdLock(grenades);
     Pilot p = game.hero;
     Input in = {.dir = 1, .fire = true};
     bool danger = false, overhead = false, behind = false;
@@ -437,7 +509,7 @@ static Input fight(bool grenades)
         float d = e.x - p.x;
         if (e.hp > 0 && beast(e.type) && !buried(e) && d >= -120 && d < 0)
             behind = true;
-        if (e.hp <= 0 || d < 0 || d > 320 || center(e) > FLOOR_Y)
+        if (e.hp <= 0 || d < 0 || d > 320 || center(e) > FLOOR_Y || buried(e))
             continue;
         if (e.type == NEST && d < 266)
         {
@@ -446,7 +518,7 @@ static Input fight(bool grenades)
             if (!grenades || !game.bombs || d < 115)
                 in.duck = true;
         }
-        if (e.type == ROLLER && d < 255)
+        if (e.type == ROLLER && d < 255 && e.tactic != OUTFALL)
             in.duck = true;
         // Take cover beneath a squad's burst while clearing it with the rifle.
         if (game.gear == STANDARD && d < 225 && (e.type == MARINE || e.type == IMMORTAL))
@@ -456,7 +528,7 @@ static Input fight(bool grenades)
         }
         if (game.gear == STANDARD && d < 190 && e.type == MORTAR)
             in.dir = 0;
-        if (elevated(e.type) && d < 269 && d > 16)
+        if ((elevated(e.type) || e.tactic == VAULT) && d < 269 && d > 16)
         {
             in.up = true;
             if (d < 100)

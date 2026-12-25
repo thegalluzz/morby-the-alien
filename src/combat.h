@@ -12,6 +12,7 @@ void blast(float x, float y, bool big);
 Shot *shoot(float x, float y, float vx, float vy, ShotKind kind);
 float center(Enemy e);
 void strike(Enemy *enemy, int amount);
+int enemyHP(EnemyKind type);
 void hurt(void);
 void armPilot(Input input, float dt);
 void collectGear(void);

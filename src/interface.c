@@ -1,4 +1,5 @@
 #include "floodgate.h"
+#include "sluice.h"
 
 bool touch;
 enum { NEW_GAME, TUTORIAL, OPTIONS, REPLAY_OPENING };
@@ -723,12 +724,14 @@ static int promptPad(void)
     case DROP_HINT: return 2;
     case GRENADE_HINT: return game.bombs ? 3 : 2;
     case JUMP_HINT:
+    case SURGE_HINT:
     case CATWALK_HINT:
     case LOW_HINT:
     case VENT_HINT: return 4;
     case FIRE_HINT:
     case AIM_HINT:
     case WINDOW_HINT:
+    case CARGO_HINT:
     case LASER_HINT:
     case SCOPE_HINT:
     case CORE_HINT: return 5;
@@ -752,6 +755,8 @@ static void fieldPrompt(void)
     case CATWALK_HINT: key = touch ? "JUMP" : "SPACE"; action = "TAKE THE HIGH ROUTE"; break;
     case DROP_HINT: key = touch ? "DUCK + JUMP" : "S + SPACE"; action = "DROP THROUGH"; break;
     case WINDOW_HINT: key = touch ? "DRAG FIRE UP" : "W + J / AIM"; action = "HIT THE GUNNER"; break;
+    case CARGO_HINT: key = touch ? "DRAG FIRE UP" : "W + J / AIM"; action = "DROP THE CHARGE"; break;
+    case SURGE_HINT: key = touch ? "JUMP" : "SPACE"; action = "GET ABOVE THE WATER"; break;
     case AIM_HINT: key = touch ? "DRAG FIRE UP" : "W + J / AIM"; action = "HIT THE DRONE"; break;
     case DUCK_HINT: key = touch ? "DUCK" : "S"; action = "DUCK UNDER THE BEAM"; break;
     case DIVE_HINT: key = touch ? "DUCK" : "S"; action = "DUCK UNDER THE RAIDER"; break;
@@ -798,6 +803,44 @@ static void equipmentBar(void)
     if (game.pickupTime > 0 && game.pickup == KIT)
         label("FIELD KIT +", 83, 48, 1, MINT, false);
 }
+static void crossingStatus(void)
+{
+    Crossing c = game.crossing;
+    if (c.go > 0)
+    {
+        int x = 444 + (int)(game.time * 36) % 12;
+        if (c.go > .5f || (int)(c.go * 9) % 2)
+        {
+            label("GO!", x - 11, 99, 2, AMBER, true);
+            label(">>", x + 26, 99, 2, MINT, true);
+        }
+        return;
+    }
+    const Gate *g = nextGate();
+    if (!g || !c.wave || c.lift > 0)
+        return;
+    const Enemy *machine = dredger();
+    if (machine)
+    {
+        label(g->name, 256, 39, 1, CREAM, true);
+        bar(199, 50, 114, (float)machine->hp / DREDGER_HP);
+        return;
+    }
+    const char *text;
+    if (g->part && game.parts[g->part - 1].dropped && !game.parts[g->part - 1].taken)
+        text = TextFormat("RECOVER THE %s", partNames[g->part - 1]);
+    else if (c.gate == SPILLWAY || c.gate == OUTER_WALL)
+        text = TextFormat("%s   BREAK THE PINS   %d/2", g->name,
+                          c.elapsed < ENTRY_TIME && c.wave == g->firstWave ? 0 : 2 - pinsLeft());
+    else if (c.gate == PUMP_ROOM)
+        text = "PUMP ROOM   /   DREDGER";
+    else if (c.gate == VIADUCT && c.wave == g->firstWave + 1)
+        text = "BRIDGE  2/3   SHOOT THE TRANSPORT";
+    else
+        text = TextFormat("%s   WAVE %d/%d", g->name, c.wave - g->firstWave + 1, g->lastWave - g->firstWave + 1);
+    label(text, 256, 42, 1, AMBER, true);
+}
+
 static void status(void)
 {
     equipmentBar();
@@ -824,6 +867,8 @@ static void status(void)
         label(mission()->boss, 256, 39, 1, CREAM, true);
         bar(199, 50, 114, (float)boss()->hp / mission()->bossHP);
     }
+    else if (game.stage == FLOODGATE)
+        crossingStatus();
     if (game.notice > 0)
         label(game.message, 256, 69, 1, AMBER, true);
     else if (game.hint)
@@ -840,7 +885,7 @@ static void status(void)
                          : game.stage == STARBASE && game.relays < 2 ? "RELAY"
                          : boss()->hp > 0                            ? "BOSS"
                                                                      : mission()->exitName;
-    if (x < 0 || x > 512)
+    if (!game.crossing.wave && !game.crossing.go && (x < 0 || x > 512))
         label(x < 0 ? TextFormat("< %s", target) : TextFormat("%s >", target), x < 0 ? 11 : 461, 53, 1, MINT,
               false);
     if (game.stage == FLOODGATE && game.hero.x > mission()->exitX - 88 && collected() < 3)

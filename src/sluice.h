@@ -12,4 +12,31 @@ extern const Walkway walkways[];
 extern const int walkwayCount;
 float landingHeight(float x, float from, float to);
 
+enum { INTAKE, SPILLWAY, VIADUCT, PUMP_ROOM, OUTER_WALL, GATE_COUNT };
+enum { GATE_FRAME = 466, DREDGER_HP = 48 };
+#define ENTRY_TIME .88f
+#define LIFT_TIME .72f
+typedef struct
+{
+    int x, firstWave, lastWave, part;
+    const char *name;
+} Gate;
+extern const Gate gates[GATE_COUNT];
+static inline const Gate *nextGate(void)
+{
+    return game.stage == FLOODGATE && game.crossing.gate < GATE_COUNT ? &gates[game.crossing.gate] : NULL;
+}
+static inline bool barricaded(float x)
+{
+    const Gate *g = nextGate();
+    return g && x >= g->x - 24;
+}
+static inline bool doorway(Tactic t) { return t == DOOR || t == WINDOW || t == VAULT; }
+void updateCrossing(float dt);
+void limitCrossing(Pilot *p);
+void moveDredger(Enemy *e, float dt);
+void moveCarrier(Enemy *e);
+const Enemy *dredger(void);
+int pinsLeft(void);
+
 #endif

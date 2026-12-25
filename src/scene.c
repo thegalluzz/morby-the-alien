@@ -230,8 +230,10 @@ static void enemy(Enemy e)
     bool hit = e.flash > 0;
     if (x < cam - 85 || x > cam + 597)
         return;
-    if (e.type == LOOKOUT)
+    if (e.type == LOOKOUT && e.tactic != WINDOW)
         model(PERCH, x, 0, -13, 1, 1, 0, .61f, .98f, false);
+    if (doorway(e.tactic) && e.open > 0)
+        return;
     if (e.hp <= 0)
     {
         if (e.fall > 0)
@@ -242,8 +244,27 @@ static void enemy(Enemy e)
                   -1.37f * (1 - e.fall * 2) + 22 * rise, .4f, .74f, false);
         }
     }
+    else if (e.type == PIN)
+        model(SHEAR_PIN, x, center(e), 4, 1, 1, 0, .42f, 1.24f + .2f * sinf(t * 11), hit);
+    else if (e.type == CARGO)
+        model(DEMO_PACK, x, e.y, 3, 1, 1, .05f * sinf(3 * t), .4f, 1.31f, hit);
+    else if (e.type == CARRIER)
+        model(DROPSHIP, x, e.y, 0, 1, 1, .025f * sinf(t * 6), .38f, 1.26f, hit);
+    else if (e.type == DREDGER)
+    {
+        float rise = sinf(t * 22);
+        float angle = e.cycle % 3 == 2 ? atan2f(16 - game.hero.y, fmaxf(1, x - game.hero.x)) : 0;
+        model(DREDGER_HULL, x, rise, 0, 1, 1, 0, .5f, 1.21f, hit);
+        model(RAM, x - 24 + e.recoil * 31, 32 + rise, 20, 1, 1, angle, .38f, 1.17f, hit);
+        model(IMPELLER, x + 10, 38 + rise, 23, .86f, .86f, -t * 6, .2f, e.open > 0 ? 1.9f : 1, hit);
+    }
     else if (e.type == NEST)
         model(PILLBOX, x, 0, 0, -e.dir, 1 - .5f * fmaxf(0, e.recoil), 0, .66f, 1.18f, hit);
+    else if (e.tactic == OUTFALL)
+    {
+        model(MINE, x, e.y, 0, 1.36f, 1.25f, 0, .41f, .87f, hit);
+        model(IMPELLER, x, e.y + 10, 14, .61f, .61f, t * 10, .1f, 1.48f, hit);
+    }
     else if (e.type == ROLLER)
         model(MINE, x, e.y, 0, 1, 1, 0, .36f, e.fire < .6f ? 1.55f : e.fire > 1 ? .78f : 1.18f, hit);
     else if (e.type == LASER)
@@ -329,7 +350,10 @@ static void enemy(Enemy e)
     }
     else
     {
-        float pace = e.walk ? sinf(t * 16) : 0, bounce = e.y + (e.walk ? fabsf(pace) * 2 : sinf(t * 4) * .68f);
+        float pace = e.tactic == VAULT && e.cycle ? 1 : e.walk ? sinf(t * 16) : 0;
+        float bounce = e.y + (e.walk ? fabsf(pace) * 2 : sinf(t * 4) * .68f);
+        float pitch = e.tactic == WINDOW ?
+                      atan2f(game.hero.y - e.y, fmaxf(1, fabsf(game.hero.x - x))) : 0;
         float height = kneeling(e) ? .56f : .95f;
         for (int s = -1; s <= 1; s += 2)
             model(SHIN, x + e.dir * s * 4, e.y + (15 + fmaxf(0, s * pace * 4)) * height, 3 + s * 4, e.dir * .95f,
@@ -340,7 +364,7 @@ static void enemy(Enemy e)
                   e.fire < .55f ? 1.6f : .78f, hit);
         else
             model(BOLT, x + e.dir * (e.recoil > 0 ? -4 : -1), bounce + 22 * height, 12,
-                  e.dir * (e.type == RIFLEMAN ? 1.5f : .95f), .95f, 0, .22f, 1.13f, hit);
+                  e.dir * (e.type == RIFLEMAN ? 1.5f : .95f), .95f, pitch, .22f, 1.13f, hit);
     }
 }
 static void beginModels(void)
@@ -389,6 +413,48 @@ static void landmarks(void)
         }
 }
 
+// Lift the slats in front of the recess, then let the outlined squad step
+// forward. Re-use the same bay for successive waves at the bridge.
+static void galleries(void)
+{
+    Crossing c = game.crossing;
+    for (int i = 0; i < mission()->count; i++)
+    {
+        Spawn s = mission()->wave[i];
+        if (!doorway(s.tactic) || s.x < cam - 52 || s.x > cam + WIDTH + 52)
+            continue;
+        bool duplicate = false;
+        for (int j = 0; j < i; j++)
+        {
+            Spawn prev = mission()->wave[j];
+            if (prev.x == s.x && prev.drop == s.drop && doorway(prev.tactic))
+                duplicate = true;
+        }
+        if (duplicate)
+            continue;
+        float open = ENTRY_TIME - game.foes[i].open;
+        if (s.wave)
+        {
+            open = 0;
+            for (int j = i; j < mission()->count; j++)
+            {
+                Spawn next = mission()->wave[j];
+                if (next.x == s.x && next.drop == s.drop && next.wave == c.wave)
+                    open = c.elapsed;
+            }
+        }
+        int x = s.x, y = s.drop;
+        model(GALLERY, x, y + 7, -39, 1, 1, 0, .58f, .96f, false);
+        if (open < ENTRY_TIME)
+        {
+            float u = limit((open - .26f) / (ENTRY_TIME - .26f), 0, 1);
+            u = u * u * (3 - 2 * u);
+            for (int j = 0; j < 3; j++)
+                model(SLAT, x, y + 8 + 17 * j + (51 - 17 * j) * u, -43 - j, 1, 1, 0, .45f, .96f, false);
+        }
+    }
+}
+
 static void pumpWorks(void)
 {
     // The intake buildings turn more slowly than the playable galleries.
@@ -402,6 +468,16 @@ static void pumpWorks(void)
         int side = i % 2 ? -1 : 1;
         model(PUMP_HOUSE, x, 14, -69, side, 1, 0, .66f, .74f, false);
         model(IMPELLER, x - 18 * side, 88, -61, 1.21f, 1.21f, side * game.time * 2, .4f, .93f, false);
+    }
+    galleries();
+    for (int i = 0; i < GATE_COUNT; i++)
+    {
+        int x = gates[i].x;
+        if (x < cam - 42 || x > cam + WIDTH + 42)
+            continue;
+        float u = i < game.crossing.gate ? 1 : i > game.crossing.gate ? 0 : game.crossing.lift / LIFT_TIME;
+        model(LIFT, x, 2, -13, 1, 1, 0, .54f, 1.08f, false);
+        model(SHUTTER_GATE, x, 158 * u * u * (3 - 2 * u), -18, 1, 1, 0, .43f, 1.09f, false);
     }
     for (int i = 0; i < walkwayCount; i++)
     {
@@ -451,12 +527,64 @@ static void industrial(void)
     for (int i = (int)(cam * .82f) / 93; i < (int)(cam * .82f) / 93 + 8; i++)
     {
         float x = i * 93 + cam * .18f;
-        if (i % 4 == 0 && (cam < 1450 || cam > 13070))
+        if (i % 4 == 0 && ((cam > 920 && cam < 1420) || cam > 13070))
             model(POST, x + 23, 4, -42, 1, .85f + .3f * cosf(i), 0, 1, .68f, false);
         model(FERN, x - 11, 4, -30, 1 + i % 3 * .42f, .56f + i % 5 * .21f, 0, .7f, .74f, false);
         model(FERN, x + 20, 4, -24, -1, .49f + i % 4 * .25f, 0, .7f, .84f, false);
     }
     endModels();
+    // Opening the spillway sends runoff down the face of the dam.
+    // It sits behind the outlined cast, including the actual surge.
+    for (int i = 0; i < GATE_COUNT; i++)
+    {
+        int x = gates[i].x - cam;
+        if (x < -50 || x > 562)
+            continue;
+        bool clear = game.crossing.gate > i;
+        bool lifting = game.crossing.gate == i && game.crossing.lift > 0;
+        for (int s = -1; s <= 1; s += 2)
+        {
+            Color lamp = clear || lifting ? MINT : RED;
+            int lampX = x + s * 26, lampY = 51 - bump;
+            DrawCircle(lampX, lampY, 8, Fade(lamp, .24f + .11f * sinf(game.time * 14)));
+            DrawCircle(lampX, lampY, 4, lamp);
+            DrawCircle(lampX, lampY - 1, 2, CREAM);
+            if (!clear && !lifting)
+                continue;
+            for (int j = 0; j < 11; j++)
+            {
+                int u = x + s * (18 + j);
+                float phase = fmodf(j * 11 + game.time * (82 + j * 7), 36);
+                DrawRectangle(u, 77, 1, 150, Fade(DARKBLUE, .52f));
+                for (int k = 0; k < 4; k++)
+                    DrawRectangle(u, 77 + phase + 33 * k, 1, 14, Fade(j % 3 ? SKYBLUE : WHITE, .55f));
+                DrawCircle(u + s * phase * .36f, 224 - 5 * sinf(phase * PI / 36), 3, Fade(SKYBLUE, .53f));
+            }
+        }
+    }
+    for (int i = 0; i < mission()->count; i++)
+    {
+        Spawn s = mission()->wave[i];
+        int x = s.x - cam;
+        if (x < -44 || x > 556)
+            continue;
+        if (s.type == CARGO && game.foes[i].hp > 0)
+        {
+            for (int side = -1; side <= 1; side += 2)
+            {
+                DrawRectangle(x + side * 13, 0, 3, FLOOR_Y - s.drop - 14, INK);
+                DrawRectangle(x + side * 13 + 1, 0, 1, FLOOR_Y - s.drop - 14, GRAY);
+            }
+        }
+        if (!doorway(s.tactic) || (s.wave && game.crossing.wave != s.wave))
+            continue;
+        float u = s.wave ? game.crossing.elapsed : ENTRY_TIME - game.foes[i].open;
+        if (u <= 0 || u >= ENTRY_TIME)
+            continue;
+        int y = FLOOR_Y - s.drop - 57 - bump;
+        DrawRectangle(x - 10, y, 20, 3, (int)(u * 10) % 2 ? AMBER : RED);
+        label("!", x, y + 13, 2, AMBER, true);
+    }
 }
 
 static void terrain(void)
@@ -591,6 +719,8 @@ static void drawCast(void)
             model(FRAG_GRENADE, s.x, s.y - 4, 24, 1, 1, -s.age * 14, .2f, 1.45f, false);
         if (s.live && s.kind == CHARGE)
             model(CHARGE_WHEEL, s.x, s.y, 20, 1, 1, -s.vx * s.age / 9, .23f, 1.3f, false);
+        if (s.live && s.kind == FALLING_PACK)
+            model(DEMO_PACK, s.x, s.y, 3, 1, 1, -.58f * s.age, .4f, 1.56f, false);
     }
     for (int i = 0; i < 3; i++)
     {
@@ -669,15 +799,86 @@ static void warning(Enemy e)
         bossSignals(e);
         return;
     }
+    if (e.type == PIN)
+    {
+        int y = FLOOR_Y - center(e) - bump;
+        int gap = 23 + 3 * sinf(game.time * 10);
+        for (int s = -1; s <= 1; s += 2)
+        {
+            label(s < 0 ? ">" : "<", x + s * gap, y - 5, 1, AMBER, true);
+            DrawRectangle(x + s * 20 - 1, y - 19, 2, 8, AMBER);
+        }
+        DrawRectangle(x - 15, y - 25, 30, 5, INK);
+        DrawRectangle(x - 14, y - 24, 28 * e.hp / enemyHP(PIN), 3, AMBER);
+        return;
+    }
+    if (e.type == CARGO)
+    {
+        int y = FLOOR_Y - center(e) - bump;
+        DrawCircle(x - 14, y - 8, 3, (int)(game.time * 7) % 2 ? RED : CREAM);
+        return;
+    }
+    if (e.type == CARRIER)
+    {
+        int y = FLOOR_Y - e.y - bump;
+        for (int s = -1; s <= 1; s += 2)
+        {
+            int rotor = x + 38 * s;
+            for (int j = 0; j < 3; j++)
+                DrawEllipse(rotor, y - 33 - j, 31 * fabsf(sinf(43 * game.time + j)), 1.4f, Fade(CREAM, .56f));
+            for (int j = 0; j < 5; j++)
+                DrawRectangle(rotor + j * 5 - 9, y + 18 + (int)(game.time * 130 + j * 37) % 30,
+                              2, 9, Fade(WHITE, .4f));
+        }
+        DrawRectangle(x - 25, y + 21, 50, 5, INK);
+        DrawRectangle(x - 24, y + 22, 48 * e.hp / enemyHP(CARRIER), 3, AMBER);
+        return;
+    }
+    if (e.type == DREDGER)
+    {
+        smoke(e.x + 31, 78, .45f);
+        if (e.open > 0)
+        {
+            DrawCircle(x + 10, 184 - bump, 11, Fade(ORANGE, .62f));
+            DrawCircle(x + 10, 184 - bump, 5 + 2 * sinf(game.time * 32), CREAM);
+        }
+        if (e.fire < .85f)
+        {
+            int pattern = e.cycle % 3;
+            label(pattern == 0 ? "SURGE" : pattern == 1 ? "HIGH BEAM" : "BURST", x - 14, 122, 1, AMBER, true);
+            for (int j = 0; j < x - 55; j += 12)
+            {
+                if (pattern < 2)
+                    DrawRectangle(j, pattern ? 192 : 212, 7, 2, pattern ? RED : SKYBLUE);
+                else
+                    for (int s = -1; s <= 1; s++)
+                    {
+                        float a = atan2f(game.hero.y - 15, fmaxf(1, e.x - 52 - game.hero.x)) + s * .38f;
+                        DrawRectangle(x - 52 - j * cosf(a), 190 - j * sinf(a), 4, 2, ORANGE);
+                    }
+            }
+        }
+        return;
+    }
+    if (doorway(e.tactic) && e.open > 0)
+        return;
+    if (e.tactic == WINDOW && e.fire < .62f)
+    {
+        float dx = game.hero.x - e.x, dy = game.hero.y - e.y;
+        for (int j = 1; j < 12; j++)
+            DrawRectangle(x + dx * j / 12, 203 - e.y - bump - dy * j / 12,
+                          3, 2, e.fire < .15f ? CREAM : ORANGE);
+    }
     if (e.type == MARINE && e.y > 0)
     {
         if (e.tactic == REAR_DROP && e.y < FLOOR_Y)
             label("!", x, 72, 2, AMBER, true);
         int end = FLOOR_Y - e.y - 36 - bump;
-        if (end > 0)
+        int start = e.tactic == FAST_ROPE ? 90 : 0;
+        if (end > start)
         {
-            DrawRectangle(x + 6, 0, 3, end, INK);
-            DrawRectangle(x + 7, 0, 1, end, GRAY);
+            DrawRectangle(x + 6, start, 3, end - start, INK);
+            DrawRectangle(x + 7, start, 1, end - start, GRAY);
             DrawRectangle(x + 5, end - 5, 5, 5, AMBER);
         }
         return;
@@ -719,6 +920,8 @@ static void warning(Enemy e)
     if ((e.type == RIFLEMAN || e.type == NEST) && e.fire < .76f)
         DrawRectangle(e.dir < 0 ? 0 : x, FLOOR_Y - (e.type == NEST ? 33 : 31), e.dir < 0 ? x : WIDTH - x,
                       e.fire < .18f ? 2 : 1, Fade(RED, .78f));
+    if (e.tactic == OUTFALL && e.fire < .85f)
+        label("SURGE", x, 178, 1, SKYBLUE, true);
     if (e.type == ROLLER && e.fire < .85f)
         for (int j = 1; j <= 4; j++)
             label(e.dir < 0 ? "<" : ">", x + e.dir * (j * 18 + (int)(game.time * 66) % 18), 211, 1, AMBER, true);
@@ -834,6 +1037,28 @@ static void ordnance(Shot s)
         DrawCircle(x, y, 4, (int)(s.age * 13) % 2 ? CREAM : RED);
         DrawCircleLines(x, y, 10, ORANGE);
         DrawRectangle(x + (s.vx < 0 ? 9 : -25), y + 6, 16, 2, AMBER);
+    }
+    else if (s.kind == FALLING_PACK)
+        DrawRectangle(x - 21, 221, 42, 3, AMBER);
+    else if (s.kind == SURGE)
+    {
+        // A curling, foaming front. The trailing spray is harmless.
+        int dir = s.vx < 0 ? 1 : -1;
+        for (int j = -11; j < 68; j++)
+        {
+            float u = fmaxf(0, j / 68.f);
+            int h = 4 + 19 * (1 - u) + 2 * sinf(j * .31f + 32 * s.age);
+            int px = x + j * dir, py = 225 - h - bump;
+            DrawRectangle(px, py, 1, h, (Color){24, 93, 154, 255});
+            DrawRectangle(px, py, 1, h * .61f, SKYBLUE);
+            DrawRectangle(px, py, 1, 3, WHITE);
+            if (j % 4 == 0)
+            {
+                DrawCircle(px, py, 3, Fade(WHITE, .83f));
+                DrawRectangle(px + dir * 4, py - 7 - 5 * sinf(j + s.age * 27), 2, 3, WHITE);
+            }
+        }
+        DrawCircle(x - dir * 11, 205 - bump, 6, CREAM);
     }
     else if (s.kind == SHOCK)
     {
@@ -992,10 +1217,10 @@ static void effects(void)
         for (int i = 0; i < mission()->count; i++)
         {
             Enemy e = game.foes[i];
-            if (e.hp <= 0 || e.x < cam - 15 || e.x > cam + 527)
+            if (e.hp <= 0 || e.x < cam - 15 || e.x > cam + 527 || (doorway(e.tactic) && e.open > 0))
                 continue;
             warning(e);
-            if ((e.part && e.type != WARDEN) || e.type == RELAY)
+            if ((e.part && e.type != WARDEN && e.type != DREDGER) || e.type == RELAY)
                 label(e.part ? "PART" : "RELAY", e.x - cam, 151 - e.y, 1, MINT, true);
             if (buried(e))
             {

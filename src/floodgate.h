@@ -58,6 +58,10 @@ typedef enum
     LOOKOUT,
     JETPACK,
     SAPPER,
+    PIN,
+    CARGO,
+    CARRIER,
+    DREDGER,
     WARDEN,
     JAILOR,
     KING,
@@ -85,7 +89,7 @@ typedef enum
 {
     NO_HINT, RUN_HINT, FIRE_HINT, GRENADE_HINT, JUMP_HINT, AIM_HINT, DUCK_HINT,
     LASER_HINT, SCOPE_HINT, VENT_HINT, CORE_HINT, DIVE_HINT, CHARGE_HINT, LOW_HINT,
-    CATWALK_HINT, DROP_HINT, WINDOW_HINT
+    CATWALK_HINT, DROP_HINT, WINDOW_HINT, CARGO_HINT, SURGE_HINT
 } Hint;
 typedef enum
 {
@@ -100,7 +104,8 @@ typedef struct
 } FollowUp;
 typedef enum
 {
-    REGULAR, LOW_BURST, STRAFE, TWIN_MORTAR, REAR_DROP
+    REGULAR, LOW_BURST, STRAFE, TWIN_MORTAR, REAR_DROP,
+    DOOR, WINDOW, VAULT, FAST_ROPE, OUTFALL
 } Tactic;
 typedef struct
 {
@@ -108,6 +113,7 @@ typedef struct
     EnemyKind type;
     int part, drop;
     Tactic tactic;
+    int wave;
 } Spawn;
 typedef struct
 {
@@ -138,6 +144,8 @@ typedef enum
     BEAM,
     CHARGE,
     SWEEP_BEAM,
+    SURGE,
+    FALLING_PACK,
     COLUMN
 } ShotKind;
 typedef enum
@@ -257,6 +265,11 @@ typedef struct
 } Particle;
 typedef struct
 {
+    int gate, wave;
+    float elapsed, lift, go;
+} Crossing;
+typedef struct
+{
     Mode mode, beforePause;
     Stage stage;
     bool waitingForAudio, deployAfterIntro;
@@ -271,6 +284,7 @@ typedef struct
     float hintTime, pickupTime, blastTime, blastX, blastY;
     Gear pickup;
     FollowUp follow;
+    Crossing crossing;
     Arc arcs[3];
     Pilot hero;
     Enemy foes[FOES];
@@ -302,13 +316,20 @@ static inline bool kneeling(Enemy e)
     return (e.tactic == LOW_BURST && e.fire < 1.05f) ||
            (e.type == SAPPER && (e.fire < .8f || e.recoil > 0));
 }
-static inline bool buried(Enemy e) { return e.type == BURROWER && e.fire > .4f; }
+static inline bool buried(Enemy e)
+{
+    return (e.type == BURROWER && e.fire > .4f) ||
+           ((e.tactic == WINDOW || e.tactic == VAULT) && e.open > 0);
+}
 static inline bool hostile(ShotKind kind)
 {
     return kind == HOT || kind == SHELL || kind == SHOCK || kind == BEAM || kind == COLUMN ||
-           kind == CHARGE || kind == SWEEP_BEAM;
+           kind == CHARGE || kind == SWEEP_BEAM || kind == SURGE;
 }
-static inline bool elevated(EnemyKind kind) { return flying(kind) || kind == LASER || kind == LOOKOUT; }
+static inline bool elevated(EnemyKind kind)
+{
+    return flying(kind) || kind == LASER || kind == LOOKOUT || kind == CARRIER || kind == CARGO;
+}
 extern const char *gearNames[];
 Attack nextAttack(Enemy e);
 float grenadeRange(void);

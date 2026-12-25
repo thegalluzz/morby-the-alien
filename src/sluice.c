@@ -1,4 +1,5 @@
 #include "sluice.h"
+#include "combat.h"
 
 // The jump peaks at 68. A running jump reaches a 54-high span after 92
 // units, with enough slack to start well before the painted lip.
@@ -38,4 +39,190 @@ float landingHeight(float x, float from, float to)
             return w.y;
     }
     return 0;
+}
+
+const Gate gates[GATE_COUNT] = {
+    [INTAKE]     = {2050, 1, 2, 1, "INTAKE"},
+    [SPILLWAY]   = {4900, 3, 3, 0, "SPILLWAY"},
+    [VIADUCT]    = {7860, 4, 6, 0, "BRIDGE"},
+    [PUMP_ROOM]  = {9270, 7, 7, 2, "DREDGER"},
+    [OUTER_WALL] = {12000, 8, 9, 0, "LAST LOCK"}
+};
+
+const Enemy *dredger(void)
+{
+    if (game.stage == FLOODGATE && game.crossing.gate == PUMP_ROOM)
+        for (int i = 0; i < mission()->count; i++)
+            if (game.foes[i].type == DREDGER && game.foes[i].hp > 0)
+                return &game.foes[i];
+    return NULL;
+}
+
+int pinsLeft(void)
+{
+    int n = 0;
+    for (int i = 0; i < mission()->count; i++)
+        n += game.foes[i].type == PIN && game.foes[i].hp > 0;
+    return n;
+}
+
+void limitCrossing(Pilot *p)
+{
+    const Gate *g = nextGate();
+    if (!g)
+        return;
+    const Crossing *c = &game.crossing;
+    // Keep room for the muzzle even if the player runs up against a pin.
+    bool assault = c->gate == SPILLWAY || c->gate == OUTER_WALL;
+    float right = g->x - (assault && !c->lift ? 91 : 40);
+    const Enemy *machine = dredger();
+    if (machine)
+        right = fminf(right, machine->x - 61);
+    p->x = limit(p->x, c->wave ? g->x - GATE_FRAME + 20 : 20, right);
+}
+
+static void callWave(int wave)
+{
+    game.crossing.wave = wave;
+    game.crossing.elapsed = 0;
+    cue(SIREN);
+}
+
+static void deploy(int wave, bool ropes)
+{
+    for (int i = 0; i < mission()->count; i++)
+    {
+        Spawn s = mission()->wave[i];
+        if (s.wave != wave || (s.tactic == FAST_ROPE) != ropes)
+            continue;
+        Enemy *e = &game.foes[i];
+        e->hp = enemyHP(e->type);
+        if (e->type == DREDGER)
+            cueAt(ENGINE, e->x);
+        else if (e->type == CARRIER)
+            cueAt(FLYBY, e->x);
+        else if (doorway(e->tactic))
+        {
+            cueAt(SHUTTER, e->x);
+            spray(e->x, e->y + 3, 5, CHIP);
+            // Give someone standing on a door time to get clear or slash.
+            e->rush = .76f;
+        }
+    }
+}
+
+void updateCrossing(float dt)
+{
+    Crossing *c = &game.crossing;
+    const Gate *g = nextGate();
+    c->go = fmaxf(0, c->go - dt);
+    if (!g)
+        return;
+    if (c->lift > 0)
+    {
+        c->lift += dt;
+        if (c->lift >= LIFT_TIME)
+        {
+            *c = (Crossing){.gate = c->gate + 1, .go = 1.65f};
+            cue(CHIRP);
+        }
+        return;
+    }
+    if (!c->wave)
+    {
+        if (game.hero.x < g->x - GATE_FRAME + 155)
+            return;
+        callWave(g->firstWave);
+    }
+    float previous = c->elapsed;
+    c->elapsed += dt;
+    if (c->elapsed < ENTRY_TIME)
+        return;
+    if (previous < ENTRY_TIME)
+        deploy(c->wave, false);
+
+    // Work from this squad's authored slots. Stragglers from a free-scroll
+    // section (including one behind the camera) cannot hold a shutter closed.
+    bool alive = false;
+    for (int i = 0; i < mission()->count; i++)
+        if (mission()->wave[i].wave == c->wave && game.foes[i].hp > 0)
+            alive = true;
+    if (c->gate == SPILLWAY || c->gate == OUTER_WALL)
+    {
+        int pins = pinsLeft();
+        if (pins == 1 && c->wave < g->lastWave)
+            callWave(c->wave + 1);
+        if (pins)
+            return;
+    }
+    else if (alive)
+        return;
+    else if (c->wave < g->lastWave)
+    {
+        callWave(c->wave + 1);
+        return;
+    }
+    if (g->part && !game.parts[g->part - 1].taken)
+        return;
+    c->lift = dt;
+    cueAt(RELAY_DOWN, g->x);
+    cueAt(SHUTTER, g->x);
+    spray(g->x - 20, 6, 12, SPARK);
+}
+
+void moveCarrier(Enemy *e)
+{
+    // Two seconds to knock it out before the marines commit to the ropes.
+    const float drop = 2.45f;
+    float t = game.crossing.elapsed - ENTRY_TIME;
+    e->x = e->home + 158 * powf(fmaxf(0, 1 - t * 1.8f), 2);
+    e->y = 149 + 3 * sinf(6 * t) + 52 * fmaxf(0, 1 - t * 2);
+    if (t >= drop && !e->cycle)
+    {
+        e->cycle = 1;
+        deploy(game.crossing.wave, true);
+        cue(SERVO_DASH);
+    }
+    if (t > drop + .96f)
+    {
+        e->y += (t - drop - .96f) * 157;
+        if (e->y > FLOOR_Y + 32)
+            e->hp = 0;
+    }
+}
+
+void moveDredger(Enemy *e, float dt)
+{
+    // Roll the pump forward during discharge, then recoil into the lock.
+    e->open -= dt;
+    e->x = e->home - 96 * (.5f - .5f * cosf((game.crossing.elapsed - ENTRY_TIME) * 1.48f));
+    if (e->fire <= .85f && e->fire + dt > .85f)
+        cueAt(LOCK_ON, e->x);
+    if (e->fire > 0)
+        return;
+    float x = e->x - 52;
+    switch (e->cycle % 3)
+    {
+    case 0:
+        shoot(x, 12, -182, 0, SURGE);
+        cueAt(RAPIDS, x);
+        break;
+    case 1:
+        for (int i = 0; i < 3; i++)
+            shoot(x + i * 36, 34, -231, 0, BEAM);
+        cueAt(CANNON_FIRE, x);
+        break;
+    case 2:
+        for (int i = -1; i <= 1; i++)
+        {
+            float angle = atan2f(game.hero.y + 21 - 36, fmaxf(1, x - game.hero.x)) + i * .38f;
+            shoot(x, 36, -152 * cosf(angle), 152 * sinf(angle), HOT);
+        }
+        cueAt(CANNON_FIRE, x);
+        break;
+    }
+    e->cycle++;
+    e->recoil = .22f;
+    e->open = 1.02f;
+    e->fire = 2.32f;
 }

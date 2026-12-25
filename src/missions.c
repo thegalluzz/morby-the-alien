@@ -1,4 +1,5 @@
 #include "combat.h"
+#include "sluice.h"
 
 // Each line is a short encounter. Leave a few strides on either side of the
 // first example of a threat, then combine it with other enemies further on.
@@ -11,29 +12,50 @@
 #define TWIN(x) {x, MORTAR, .tactic = TWIN_MORTAR}
 #define FLANK(x) {x, MARINE, .drop = FLOOR_Y, .tactic = REAR_DROP}
 
+// Wave zero is free scrolling. Numbered squads enter through the marked
+// shutters or descend from the carrier once Morby reaches that lock.
+#define PORT(x, y) {x, LOOKOUT, 0, y, WINDOW}
+#define LEAP(x, y) {x, GUARD, 0, y, VAULT}
+#define PACK(x) {x, CARGO, .drop = 93}
+#define LOCKS(x, wave) {x - 52, PIN, 0, 0, REGULAR, wave}, {x - 52, PIN, 0, 104, REGULAR, wave}
+
 static const Spawn forest[] = {
-    {345, GUARD}, {570, GUARD}, {677, GUARD}, {860, GUARD},
-    FORT(1330),
-    {1750, GUARD}, {1838, GUARD, 1}, {1960, GUARD},
-    PATROL(2310), {2590, GUARD},
-    FORT(2920), {3120, GUARD}, {3220, GUARD},
+    {345, GUARD}, {570, GUARD}, PORT(739, 104), {860, GUARD}, FORT(1330),
 
-    // Let the player see a wave on its own before adding the marsh wildlife.
-    {3760, ROLLER},
-    {4100, SNAPPER}, {4250, GUARD}, {4335, GUARD},
-    {4680, ROLLER}, {4890, GUARD}, {5140, SNAPPER},
-    {5530, DRONE}, {5830, DRONE},
-    {6150, GUARD}, {6320, SNAPPER}, {6510, DRONE},
-    {6860, JETPACK},
+    // The first shutter teaches the two approaches: storm the roof or
+    // shoot diagonally through the grating. The cell falls to the road.
+    {1960, GUARD, 0, 0, DOOR, 1}, {1860, GUARD, 0, 0, DOOR, 1},
+    {1642, GUARD, 0, 0, DOOR, 2}, {1942, LOOKOUT, 1, 104, WINDOW, 2},
 
-    // The Vulcan arrives at the aqueduct, just ahead of the reinforcements.
-    PATROL(7430), RAPPEL(7680), PATROL(7980), {8320, MORTAR},
-    FORT(8730), {9170, DRONE, 2},
-    {9480, SNAPPER}, {9580, SNAPPER}, {9780, GUARD},
-    {10180, RIFLEMAN}, {10420, GUARD}, {10510, SAPPER},
-    LOW(10960), {11130, DRONE},
-    RAPPEL(11470), {11790, RIFLEMAN}, {11910, SNAPPER},
-    FORT(12280), {12510, MORTAR},
+    LEAP(2344, 54), {2468, GUARD}, {2590, GUARD}, PORT(2550, 104),
+    FORT(2920), PACK(2974), {3220, GUARD},
+    {3760, ROLLER}, {4100, SNAPPER}, PORT(4320, 54),
+
+    // Shoot the two orange pins, then take the high road over the runoff.
+    LOCKS(4900, 3), {4750, GUARD, 0, 0, DOOR, 3}, {4772, GUARD, 0, 104, VAULT, 3},
+    {5170, SNAPPER}, {5480, ROLLER, .tactic = OUTFALL}, {5560, DRONE},
+    LEAP(5710, 104), {5910, GUARD}, {6150, ROLLER, .tactic = OUTFALL},
+    {6320, SNAPPER}, {6510, DRONE}, {6860, JETPACK},
+
+    // Aqueduct: a firing gallery, a fast-rope team and a two-sided push.
+    {7740, GUARD, 0, 0, DOOR, 4}, {7696, LOOKOUT, 0, 104, WINDOW, 4},
+    {7622, CARRIER, 0, 158, REGULAR, 5},
+    {7584, MARINE, 0, 132, FAST_ROPE, 5}, {7660, MARINE, 0, 132, FAST_ROPE, 5},
+    {7452, GUARD, 0, 0, DOOR, 6}, {7740, GUARD, 0, 0, DOOR, 6},
+    {7794, MARINE, 0, 240, REGULAR, 6},
+    {8120, GUARD}, {8320, MORTAR}, LEAP(8432, 54), PATROL(8590), PACK(8652),
+
+    // The Dredger carries the gyro. Give the player a clean run with
+    // the flamethrower before the gunners start shooting across the road.
+    {9180, DREDGER, 2, 0, REGULAR, 7},
+    {9500, SNAPPER}, {9610, SNAPPER}, {9780, GUARD}, LEAP(9768, 54),
+    {10180, RIFLEMAN}, PORT(10446, 104), {10510, SAPPER},
+    LOW(10960), {11130, DRONE}, LEAP(11400, 104),
+
+    // Last lock: flank the assault as soon as the first pin breaks.
+    LOCKS(12000, 8), {11816, LOOKOUT, 0, 104, WINDOW, 8},
+    {11614, GUARD, 0, 0, DOOR, 9}, {11850, SAPPER, 0, 0, DOOR, 9},
+    FORT(12280), PACK(12334), {12510, MORTAR}, PORT(12510, 104),
     PATROL(12750), STRAFER(12960), {13030, SNAPPER}, TWIN(13140),
     {13750, WARDEN, 3}
 };
@@ -122,9 +144,11 @@ static const Spawn fortress[] = {
 const Mission missions[STAGES] = {
     [FLOODGATE] = {"FLOODGATE", "WARDEN", "RECOVER ALL THREE PARTS",
                    "REPAIR YOUR SHIP BEFORE THE GATE CLOSES", "SHIP", 255, 13920, 160,
-                   {{258}, {735}, {502, KIT, 54}, {1570, KIT}, {2660}, {3420, KIT}, {3920, KIT}, {4460},
-                    {5360, KIT}, {6030}, {7200, VULCAN}, {8510, KIT}, {9350, FLAMER}, {9980, KIT},
-                    {10640}, {10900}, {12020, VULCAN}, {12590}, {13380, KIT}}, WAVE(forest)},
+                   {{258}, {735}, {502, KIT, 54}, {1570, KIT}, {2178, KIT}, {2660}, {2820, VULCAN, 54},
+                    {3420, KIT}, {3920, KIT}, {4460}, {5040, KIT}, {5660, KIT, 104}, {6030},
+                    {7090, KIT}, {7200, VULCAN}, {7960, KIT}, {8510, KIT}, {8830, KIT},
+                    {9350, FLAMER}, {9980, KIT}, {10640}, {10900}, {11226, KIT, 54}, {11510, KIT},
+                    {12070, VULCAN}, {12590}, {13380, KIT}}, WAVE(forest)},
     [STARBASE] = {"STARBASE", "THE JAILOR", "DESTROY BOTH COOLANT RELAYS",
                   "ESCAPE TO THE POD BEFORE MELTDOWN", "POD", 270, 15450, 165,
                   {{240}, {870, KIT}, {1560, VULCAN}, {2150, KIT}, {2630}, {3310, KIT}, {4190, KIT},
@@ -173,7 +197,7 @@ static Hint opportunity(void)
             return FIRE_HINT;
         if (p.x > 271 && p.x < 446 && !p.y)
             return CATWALK_HINT;
-        if (p.onDeck && !(game.shown & (1u << DROP_HINT)))
+        if (p.onDeck && (game.hint == DROP_HINT || !(game.shown & (1u << DROP_HINT))))
             return DROP_HINT;
         // A jump clears about 0.8 seconds of fire. Wait for the rounds to
         // approach so an immediate jump clears both, even if the gunner died.
@@ -188,6 +212,8 @@ static Hint opportunity(void)
                     return LOW_HINT;
                 if (s.kind == CHARGE && !p.duck)
                     return CHARGE_HINT;
+                if (s.kind == SURGE && d < (p.walk ? 190 : 113))
+                    return SURGE_HINT;
                 if (s.kind == SHOCK && d < (p.walk ? 250 : 155) &&
                     (game.hint == JUMP_HINT || !(game.shown & (1u << JUMP_HINT))))
                     return JUMP_HINT;
@@ -203,17 +229,21 @@ static Hint opportunity(void)
     {
         Enemy e = game.foes[i];
         float d = e.x - p.x;
-        if (e.hp <= 0 || d < 0 || d > 330)
+        if (e.hp <= 0 || d < 0 || d > 330 || buried(e))
             continue;
         if (game.stage == FLOODGATE)
         {
+            if (e.tactic == WINDOW && !game.crossing.wave && p.y < e.y && p.aim < .18f)
+                return WINDOW_HINT;
+            if (e.type == CARGO && p.y < 60 && p.aim < .18f)
+                return CARGO_HINT;
             if (e.type == JETPACK && !p.duck)
                 return DIVE_HINT;
             if (e.type == SAPPER && !p.duck)
                 return CHARGE_HINT;
             if (e.type == NEST && p.throwing <= 0 && !p.duck)
                 return GRENADE_HINT;
-            if (e.type == ROLLER && !p.y && !p.duck && p.walk && e.fire < .21f && d < 254)
+            if (e.type == ROLLER && e.tactic != OUTFALL && !p.y && !p.duck && p.walk && e.fire < .21f && d < 254)
                 return JUMP_HINT;
             if (e.type == DRONE && p.aim < .18f)
                 return AIM_HINT;

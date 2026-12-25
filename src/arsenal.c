@@ -1,4 +1,5 @@
 #include "combat.h"
+#include "sluice.h"
 
 const char *gearNames[] = {"PULSE", "VULCAN", "ARC EMITTER", "RAILGUN", "SCATTER CANNON", "SALVAGE RIG",
                            "FLAMETHROWER", "ROCKET LAUNCHER", "FIELD KIT"};
@@ -109,7 +110,8 @@ static void grenade(Input in)
 // A rappelling squad can be waiting above the screen in the same X range.
 static bool inView(Enemy e)
 {
-    return e.x >= game.cam && e.x <= game.cam + WIDTH && center(e) <= FLOOR_Y;
+    return e.x >= game.cam && e.x <= game.cam + WIDTH && center(e) <= FLOOR_Y &&
+           !barricaded(e.x) && !(doorway(e.tactic) && e.open > 0);
 }
 
 static void aim(Input in)
@@ -139,7 +141,8 @@ static void aim(Input in)
     for (int i = 0; i < CRATES; i++)
     {
         float d = (game.crates[i].x - p->x) * p->dir;
-        if (!p->aim && game.crates[i].hp && d > 0 && fabsf(p->y - game.crates[i].y) < 28)
+        if (!p->aim && game.crates[i].hp && d > 0 &&
+            (game.stage != FLOODGATE || fabsf(p->y - game.crates[i].y) < 28))
             nearest = fminf(nearest, d);
     }
     for (int i = 0; i < mission()->count; i++)
@@ -149,10 +152,10 @@ static void aim(Input in)
         if (e->hp <= 0 || d <= 0 || d >= nearest || buried(*e) || !inView(*e))
             continue;
         float angle = atan2f(center(*e) - y, fmaxf(1, d - 7));
-        if (p->aim == 0 && (elevated(e->type) || e->type == NEST || e->type == ROLLER || kneeling(*e) || p->duck))
+        bool above = elevated(e->type) || (e->y > 0 && (e->type == PIN || e->tactic == VAULT));
+        if (p->aim == 0 && (above || e->type == NEST || e->type == ROLLER || kneeling(*e) || p->duck))
             continue;
-        bool high = elevated(e->type) || (e->type == MARINE && e->y > 0) ||
-                    (e->type == OVERLORD && e->phase == 1);
+        bool high = above || (e->type == MARINE && e->y > 0) || (e->type == OVERLORD && e->phase == 1);
         bool lift = !down && high && angle > 0 && (in.up || (drag && in.aimY > fabsf(in.aimX)));
         bool lower = down && p->onDeck && !drag && angle < -.1f;
         if (lift || lower || fabsf(angle - p->aim) < (drag ? .25f : in.up || down ? .59f : .14f))
@@ -173,7 +176,7 @@ static bool melee(Pilot *p)
     {
         Enemy *e = &game.foes[i];
         float dx = (e->x - p->x) * p->dir;
-        if (e->hp <= 0 || !infantry(e->type) || dx < -3 || dx > (kick ? 30 : 38) ||
+        if (e->hp <= 0 || !infantry(e->type) || buried(*e) || dx < -3 || dx > (kick ? 30 : 38) ||
             fabsf(center(*e) - p->y - (kick ? 8 : 22)) > 24)
             continue;
         if (kick)
@@ -316,7 +319,7 @@ void armPilot(Input in, float dt)
 
 static void detonate(Shot *s, Enemy *direct)
 {
-    bool grenade = s->kind == BOMB || s->kind == ROLL_BOMB;
+    bool grenade = s->kind == BOMB || s->kind == ROLL_BOMB || s->kind == FALLING_PACK;
     float radius = grenade ? 108 : s->kind == CHARGE ? 78 : s->kind == ROCKET ? 63 : 36;
     int damage = grenade ? 10 : s->kind == CHARGE ? 4 : s->kind == ROCKET ? 6 : 3;
     int bossDamage = grenade ? 7 : s->kind == ROCKET ? 5 : 2;
@@ -332,7 +335,8 @@ static void detonate(Shot *s, Enemy *direct)
             e->fall = .72f;
     }
     for (int j = 0; j < CRATES; j++)
-        if (game.crates[j].hp && hypotf(game.crates[j].x - s->x, game.crates[j].y + 13 - s->y) < fminf(80, radius))
+        if (game.crates[j].hp && !barricaded(game.crates[j].x) &&
+            hypotf(game.crates[j].x - s->x, game.crates[j].y + 13 - s->y) < fminf(80, radius))
             breakCrate(&game.crates[j]);
     if (!grenade)
     {
@@ -400,6 +404,12 @@ static bool overlap(const Shot *s, float x, float y, float w, float h)
 
 static void friendlyShot(Shot *s, float dt)
 {
+    if (s->kind == FALLING_PACK)
+    {
+        if (s->y <= 12)
+            detonate(s, NULL);
+        return;
+    }
     bool bomb = s->kind == BOMB || s->kind == ROLL_BOMB;
     bool explosive = bomb || s->kind == ROCKET || s->kind == SEEKER;
     bool flame = s->kind == FLAME || s->kind == FIRE_LINE;
@@ -445,8 +455,10 @@ static void friendlyShot(Shot *s, float dt)
             (s->pierced[j / 32] & (1u << (j % 32))))
             continue;
         bool big = e->type >= WARDEN && e->type != OVERLORD;
-        float w = big ? 45 : beast(e->type) || e->type == NEST ? 22 : 14;
-        float h = big ? 32 : kneeling(*e) ? 11 : e->type == ROLLER ? 10 :
+        float w = e->type == CARRIER ? 52 : e->type == DREDGER ? 40 : big ? 45 :
+                  beast(e->type) || e->type == NEST || e->type == CARGO ? 22 : e->type == PIN ? 19 : 14;
+        float h = e->type == CARRIER || e->type == PIN ? 18 : e->type == CARGO ? 15 :
+                  big || e->type == DREDGER ? 32 : kneeling(*e) ? 11 : e->type == ROLLER ? 10 :
                   flying(e->type) || e->type == LASER || beast(e->type) ? 14 : 24;
         if (!overlap(s, e->x, center(*e), w, h + (flame ? 6 : 0)))
             continue;
@@ -476,6 +488,16 @@ static void friendlyShot(Shot *s, float dt)
         }
         return;
     }
+    if (barricaded(s->x))
+    {
+        if (explosive)
+            detonate(s, NULL);
+        else
+        {
+            spray(s->x, s->y, 3, SPARK);
+            s->live = false;
+        }
+    }
 }
 
 static void rollingCharge(Shot *charge, Pilot p)
@@ -484,7 +506,7 @@ static void rollingCharge(Shot *charge, Pilot p)
     for (int i = 0; i < SHOTS; i++)
     {
         Shot *s = &game.shots[i];
-        if (!s->live || hostile(s->kind) || !overlap(s, charge->x, charge->y, 12, 10))
+        if (!s->live || hostile(s->kind) || s->kind == FALLING_PACK || !overlap(s, charge->x, charge->y, 12, 10))
             continue;
         if (s->kind == BOMB || s->kind == ROLL_BOMB || s->kind == ROCKET || s->kind == SEEKER)
             detonate(s, NULL);
@@ -499,6 +521,26 @@ static void rollingCharge(Shot *charge, Pilot p)
         charge->live = false;
         blast(charge->x, 9, false);
     }
+}
+
+static bool stoppedByCover(Shot *s)
+{
+    // Grates pass fire both ways. Plain timber boxes can absorb three
+    // rounds; leave numbered supplies for the player to open.
+    if (game.stage != FLOODGATE || s->kind != HOT || s->y > 28)
+        return false;
+    for (int i = 0; i < CRATES; i++)
+    {
+        Crate *b = &game.crates[i];
+        if (b->hp && !b->gear && !b->y && fabsf(s->x - b->x) < 14)
+        {
+            spray(s->x, s->y, 5, CHIP);
+            if (!--b->hp)
+                breakCrate(b);
+            return true;
+        }
+    }
+    return false;
 }
 
 void projectiles(float dt)
@@ -516,6 +558,17 @@ void projectiles(float dt)
         s->y += s->vy * dt;
         if (!hostile(s->kind))
             friendlyShot(s, dt);
+        else if (barricaded(s->x) || stoppedByCover(s))
+            s->live = false;
+        else if (s->kind == SURGE)
+        {
+            float d = (s->x - p.x) * (s->vx < 0 ? 1 : -1);
+            if (d > -64 && d < 14 && p.y < 24)
+            {
+                hurt();
+                s->live = false;
+            }
+        }
         else if (s->kind == CHARGE)
             rollingCharge(s, p);
         else if (s->kind == SWEEP_BEAM)
