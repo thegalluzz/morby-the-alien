@@ -97,8 +97,11 @@ typedef enum
 {
     NO_HINT, RUN_HINT, FIRE_HINT, GRENADE_HINT, JUMP_HINT, AIM_HINT, DUCK_HINT,
     LASER_HINT, SCOPE_HINT, VENT_HINT, CORE_HINT, DIVE_HINT, CHARGE_HINT, LOW_HINT,
-    CATWALK_HINT, DROP_HINT, WINDOW_HINT, CARGO_HINT, SURGE_HINT, PLUNGE_HINT
+    CATWALK_HINT, DROP_HINT, WINDOW_HINT, CARGO_HINT, SURGE_HINT, PLUNGE_HINT, ROLL_HINT,
+    FLAME_HINT, ROCKET_HINT
 } Hint;
+#define HINT_BIT(h) (1u << (h))
+typedef enum { HINTS_AUTO, HINTS_ALWAYS, HINTS_OFF, HINT_MODES } HintMode;
 typedef enum
 {
     STOMP, BARRAGE, SIGHT, RUSH, ARTILLERY, CROSS_FIRE, ORBITAL,
@@ -290,7 +293,7 @@ typedef struct
     Gear gear;
     int ammo, plating;
     Hint hint;
-    unsigned shown;
+    unsigned learned, dismissed;
     float hintTime, pickupTime, blastTime, blastX, blastY;
     Gear pickup;
     FollowUp follow;
@@ -355,6 +358,7 @@ typedef struct
     int volume;
     bool muted, screenShake, musicOff;
     DisplayMode display;
+    HintMode hints;
 } Settings;
 extern Settings settings;
 extern bool touch;

@@ -48,7 +48,11 @@ int enemyHP(EnemyKind type)
 static void resetStage(Stage stage, int score, Mode mode)
 {
     arenaSaved = false;
+    // Keep demonstrated moves through deployment, mission changes and retries.
+    bool deploy = mode == INTRO && (game.mode == PRACTICE || game.mode == TRAINED);
+    bool resume = mode == PLAY && (game.mode == INTRO || game.mode == LOST || game.mode == CLEARED);
     game = (Game){.hero = {.x = 112, .dir = 1, .hp = ARMOR},
+                  .learned = deploy || resume ? game.learned : 0,
                   .stage = stage,
                   .score = score,
                   .entryScore = score,
@@ -120,6 +124,7 @@ void retryBoss(void)
 {
     if (canRetryBoss())
     {
+        arena.learned |= game.learned;
         game = arena;
         cue(BLIP);
     }
@@ -303,6 +308,7 @@ static void moveHero(Input in, float dt)
     p->ledgeTime -= dt;
     if (p->onDeck && in.duck && in.jump)
     {
+        game.learned |= HINT_BIT(DROP_HINT);
         // Start just below the grate so the descending collision skips it.
         p->onDeck = in.jump = false;
         p->ledgeTime = p->jump = 0;
@@ -336,6 +342,8 @@ static void moveHero(Input in, float dt)
     p->walk = in.dir && !p->duck;
     if (p->jump > 0 && (grounded(*p) || p->ledgeTime > 0))
     {
+        if (game.hint == JUMP_HINT || game.hint == LOW_HINT || game.hint == VENT_HINT || game.hint == SURGE_HINT)
+            game.learned |= HINT_BIT(game.hint);
         p->vy = 272;
         p->jump = p->ledgeTime = 0;
         p->onDeck = false;
@@ -357,6 +365,8 @@ static void moveHero(Input in, float dt)
         p->duck = false;
     }
     p->onDeck = floor > 0;
+    if (p->onDeck)
+        game.learned |= HINT_BIT(CATWALK_HINT);
     p->y = floor > 0 ? floor : fmaxf(0, y);
     if (grounded(*p))
     {
@@ -957,6 +967,12 @@ static void train(Input in, float dt)
     }
     if (done)
     {
+        static const Hint practiced[LESSON_COUNT] = {
+            [LEARN_MOVE] = RUN_HINT, [LEARN_DUCK] = DUCK_HINT, [LEARN_FIRE] = FIRE_HINT,
+            [LEARN_AIM] = AIM_HINT, [LEARN_BOMB] = GRENADE_HINT, [LEARN_CLIMB] = CATWALK_HINT,
+            [LEARN_DROP] = DROP_HINT};
+        if (practiced[n])
+            game.learned |= HINT_BIT(practiced[n]);
         target->fire = 10;
         game.success = SUCCESS_TIME;
         cue(CHIRP);

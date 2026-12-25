@@ -226,38 +226,44 @@ Attack nextAttack(Enemy e)
     return attacks[e.type - WARDEN + e.phase][e.cycle % 6];
 }
 
-// Hints belong to live encounters, not a script that runs on a timer.
-// Moving past the threat, killing it or using the move retires the prompt.
-static Hint opportunity(void)
+// Gather all valid prompts so a learned move can't hide a second lesson.
+static unsigned opportunities(void)
 {
     Pilot p = game.hero;
+    unsigned available = 0;
     const Gate *gate = nextGate();
-    // Never suggest dropping onto the caldera floor during a flood.
-    if (gate && gate->battle == MAGMA && game.crossing.wave)
-        return NO_HINT;
-    if (p.onDeck && !transportWave())
+    if ((gate && gate->battle == MAGMA && game.crossing.wave) || transportWave())
+        return 0;
+    if (game.gear == FLAMER && game.ammo >= 2 && !p.y)
+        available |= HINT_BIT(FLAME_HINT);
+    if (game.gear == LAUNCHER && game.ammo >= 3)
+        available |= HINT_BIT(ROCKET_HINT);
+    if (p.onDeck)
     {
-        if (game.hint == DROP_HINT || !(game.shown & (1u << DROP_HINT)))
-            return DROP_HINT;
-        if (!p.duck && p.aim < .18f && (game.hint == PLUNGE_HINT || !(game.shown & (1u << PLUNGE_HINT))))
-            for (int i = 0; i < mission()->count; i++)
-            {
-                Enemy e = game.foes[i];
-                float d = (e.x - p.x) * p.dir;
-                if (e.hp > 0 && !buried(e) && center(e) < p.y && d >= 0 && d < 192)
-                    return PLUNGE_HINT;
-            }
+        available |= HINT_BIT(DROP_HINT);
+        for (int i = 0; i < mission()->count; i++)
+        {
+            Enemy e = game.foes[i];
+            float d = (e.x - p.x) * p.dir;
+            if (e.hp > 0 && !buried(e) && !barricaded(e.x) && center(e) < p.y && d >= 0 && d < 192)
+                available |= HINT_BIT(PLUNGE_HINT);
+        }
     }
+    if (!p.y && !game.crossing.wave)
+        for (int i = 0; i < route()->count; i++)
+        {
+            Walkway w = route()->spans[i];
+            if (w.left > p.x + 88)
+                break;
+            if (p.x < w.right - 60 && w.kind == SOLID_SPAN && !w.travel && w.y == 54)
+                available |= HINT_BIT(CATWALK_HINT);
+        }
     if (game.stage == FLOODGATE)
     {
-        if (transportWave())
-            return NO_HINT;
         if (p.x < 140 && game.time > 2)
-            return RUN_HINT;
+            available |= HINT_BIT(RUN_HINT);
         if (p.x > 140 && p.x < game.crates[0].x && game.crates[0].hp && p.fire <= 0)
-            return FIRE_HINT;
-        if (p.x > 271 && p.x < 446 && !p.y)
-            return CATWALK_HINT;
+            available |= HINT_BIT(FIRE_HINT);
         // A jump clears about 0.8 seconds of fire. Wait for the rounds to
         // approach so an immediate jump clears both, even if the gunner died.
         if (!p.y)
@@ -267,71 +273,107 @@ static Hint opportunity(void)
                 if (!s.live || s.vx >= 0 || s.x <= p.x)
                     continue;
                 float d = s.x - p.x;
+                if (s.kind == BEAM && s.y > 19 && s.y < 45 && d < 330)
+                    available |= HINT_BIT(DUCK_HINT);
                 if (s.kind == HOT && !s.vy && s.y < 19 && d < (p.walk ? 215 : 134))
-                    return LOW_HINT;
-                if (s.kind == CHARGE && !p.duck)
-                    return CHARGE_HINT;
+                    available |= HINT_BIT(LOW_HINT);
+                if (s.kind == CHARGE)
+                    available |= HINT_BIT(CHARGE_HINT);
                 if (s.kind == SURGE && d < (p.walk ? 190 : 113))
-                    return SURGE_HINT;
-                if (s.kind == SHOCK && d < (p.walk ? 250 : 155) &&
-                    (game.hint == JUMP_HINT || !(game.shown & (1u << JUMP_HINT))))
-                    return JUMP_HINT;
+                    available |= HINT_BIT(SURGE_HINT);
+                if (s.kind == SHOCK && d < (p.walk ? 250 : 155))
+                    available |= HINT_BIT(JUMP_HINT);
             }
         if (boss()->hp > 0 && boss()->open > 0)
-            return CORE_HINT;
+            available |= HINT_BIT(CORE_HINT);
     }
     if (game.stage == INFERNO && !p.y)
         for (int i = 0; i < VENTS; i++)
             if (ventX(i) - p.x < 90 && ventX(i) > p.x && ventTime(i) >= 2)
-                return VENT_HINT;
+                available |= HINT_BIT(VENT_HINT);
     for (int i = 0; i < mission()->count; i++)
     {
         Enemy e = game.foes[i];
         float d = e.x - p.x;
-        if (e.hp <= 0 || d < 0 || d > 330 || buried(e))
+        if (e.hp <= 0 || d < 0 || d > 330 || buried(e) || barricaded(e.x))
             continue;
-        if (e.tactic == WINDOW && !game.crossing.wave && p.y < e.y && p.aim < .18f)
-            return WINDOW_HINT;
-        if (e.type == CARGO && p.y < 60 && p.aim < .18f)
-            return CARGO_HINT;
+        if (e.tactic == WINDOW && !game.crossing.wave && p.y < e.y)
+            available |= HINT_BIT(WINDOW_HINT);
+        if (e.type == CARGO && p.y < 60)
+            available |= HINT_BIT(CARGO_HINT);
+        if (e.type == NEST && e.home >= 2000 && game.bombs && !p.y && d < 215 && p.throwing <= 0)
+            available |= HINT_BIT(ROLL_HINT);
         if (game.stage == FLOODGATE)
         {
-            if (e.type == JETPACK && !p.duck)
-                return DIVE_HINT;
-            if (e.type == SAPPER && !p.duck && !p.y)
-                return CHARGE_HINT;
-            if (e.type == NEST && e.home < 2000 && e.cycle < 5 && !p.y && !p.duck)
-                return DUCK_HINT;
-            if (e.type == NEST && p.throwing <= 0 && !p.duck &&
-                (game.hint == GRENADE_HINT || !(game.shown & (1u << GRENADE_HINT))))
-                return GRENADE_HINT;
+            if (e.type == JETPACK && !p.y)
+                available |= HINT_BIT(DIVE_HINT);
+            if (e.type == SAPPER && !p.y)
+                available |= HINT_BIT(CHARGE_HINT);
+            if (e.type == NEST && !p.y && ((e.home < 2000 && e.cycle < 5) || e.fire < .76f))
+                available |= HINT_BIT(DUCK_HINT);
+            else if (e.type == NEST && p.throwing <= 0 && !p.duck)
+                available |= HINT_BIT(GRENADE_HINT);
             if (e.type == ROLLER && e.tactic != OUTFALL && !p.y && !p.duck && p.walk && e.fire < .21f && d < 254)
-                return JUMP_HINT;
-            if (e.type == DRONE && p.aim < .18f)
-                return AIM_HINT;
-            if (e.type == RIFLEMAN && !p.duck)
-                return DUCK_HINT;
+                available |= HINT_BIT(JUMP_HINT);
+            if (e.type == DRONE)
+                available |= HINT_BIT(AIM_HINT);
+            if (e.type == RIFLEMAN && !p.y)
+                available |= HINT_BIT(DUCK_HINT);
         }
-        if (game.stage == STARBASE && e.type == LASER && p.aim < .18f)
-            return LASER_HINT;
-        if (game.stage == BONEYARD && e.type == LOOKOUT && p.aim < .18f)
-            return SCOPE_HINT;
+        if (game.stage == STARBASE && e.type == LASER)
+            available |= HINT_BIT(LASER_HINT);
+        if (game.stage == BONEYARD && e.type == LOOKOUT && e.tactic != WINDOW)
+            available |= HINT_BIT(SCOPE_HINT);
     }
-    return NO_HINT;
+    return available;
 }
 
 void fieldHints(void)
 {
-    Hint next = opportunity();
-    if (game.hint != next || game.hintTime <= 0)
-        game.hint = NO_HINT;
-    if (next && !(game.shown & (1u << next)) && game.notice <= 0 &&
-        (game.pickupTime <= 0 || game.pickup == KIT))
+    unsigned possible = opportunities();
+    if (game.hero.walk && game.hero.dir > 0)
+        game.learned |= HINT_BIT(RUN_HINT);
+    if (game.hero.duck && game.hero.slide <= 0)
     {
-        game.shown |= 1u << next;
+        unsigned duck = possible & (HINT_BIT(DUCK_HINT) | HINT_BIT(DIVE_HINT));
+        game.learned |= duck;
+        game.dismissed |= duck;
+    }
+
+    // Dismiss only for this opportunity. If a player misses the prompt
+    // it can return at the next encounter, even in Auto mode.
+    game.dismissed &= possible;
+    if (game.hint && game.hintTime <= 0)
+        game.dismissed |= possible & HINT_BIT(game.hint);
+    unsigned ready = possible & ~game.dismissed;
+    if (settings.hints == HINTS_AUTO)
+        ready &= ~game.learned;
+    if (settings.hints == HINTS_OFF || game.notice > 0 || (game.pickupTime > 0 && game.pickup != KIT))
+        ready = 0;
+
+    // Keep the readable six-second window unless the move stops applying
+    // or an incoming attack needs an immediate response.
+    static const Hint priority[] = {
+        LOW_HINT, SURGE_HINT, JUMP_HINT, VENT_HINT, DUCK_HINT, DIVE_HINT, CHARGE_HINT,
+        NO_HINT, // Prefer the current prompt over any lower-priority suggestion.
+        CORE_HINT, RUN_HINT, FIRE_HINT, GRENADE_HINT, ROLL_HINT, PLUNGE_HINT, FLAME_HINT, ROCKET_HINT, WINDOW_HINT,
+        CARGO_HINT, LASER_HINT, SCOPE_HINT, AIM_HINT, DROP_HINT, CATWALK_HINT};
+    Hint next = NO_HINT;
+    for (size_t i = 0; ready && i < sizeof(priority) / sizeof(*priority); i++)
+    {
+        Hint candidate = priority[i] == NO_HINT ? game.hint : priority[i];
+        if (ready & HINT_BIT(candidate))
+        {
+            next = candidate;
+            break;
+        }
+    }
+    if (next != game.hint)
+    {
         game.hint = next;
-        game.hintTime = next == GRENADE_HINT ? 5 : 3.4f;
-        cue(BLIP);
+        game.hintTime = next ? 6 : 0;
+        if (next)
+            cue(BLIP);
     }
 }
 

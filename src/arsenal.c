@@ -55,7 +55,8 @@ void collectGear(void)
         }
         c->taken = true;
         game.pickup = c->gear;
-        game.pickupTime = c->gear == KIT ? .9f : 2.4f;
+        // Make room for the alternate-fire lesson while there's still ammo.
+        game.pickupTime = c->gear == KIT || c->gear == FLAMER || c->gear == LAUNCHER ? .9f : 2.4f;
     }
 }
 
@@ -102,6 +103,13 @@ static void grenade(Input in)
     if (!fired)
         return;
     p->underhand = in.duck && !in.lob;
+    if (game.mode == PLAY)
+    {
+        if (!p->underhand)
+            game.learned |= HINT_BIT(GRENADE_HINT);
+        else if (!p->y)
+            game.learned |= HINT_BIT(ROLL_HINT);
+    }
     p->throwing = .34f;
     game.bombs--;
     cue(THROW);
@@ -308,6 +316,18 @@ void armPilot(Input in, float dt)
     }
     if (!fired)
         return;
+    if (game.mode == PLAY)
+    {
+        game.learned |= HINT_BIT(FIRE_HINT);
+        if (p->aim < -.1f && p->y > 0)
+            game.learned |= HINT_BIT(PLUNGE_HINT);
+        if (p->aim > .18f)
+            game.learned |= HINT_BIT(AIM_HINT);
+        if (ground)
+            game.learned |= HINT_BIT(FLAME_HINT);
+        if (guided)
+            game.learned |= HINT_BIT(ROCKET_HINT);
+    }
     p->fire = guided ? .85f : ground ? .145f : weapons[gun].delay;
     if (gun != FLAMER || p->hiss <= 0)
     {
@@ -473,6 +493,14 @@ static void friendlyShot(Shot *s, float dt)
                   flying(e->type) || e->type == LASER || beast(e->type) ? 14 : 24;
         if (!overlap(s, e->x, center(*e), w, h + (flame ? 6 : 0)))
             continue;
+        if (e->type == LASER)
+            game.learned |= HINT_BIT(LASER_HINT);
+        if (e->type == LOOKOUT)
+            game.learned |= HINT_BIT(e->tactic == WINDOW ? WINDOW_HINT : SCOPE_HINT);
+        if (e->type == CARGO)
+            game.learned |= HINT_BIT(CARGO_HINT);
+        if (e->type >= WARDEN && e->open > 0)
+            game.learned |= HINT_BIT(CORE_HINT);
         if (explosive)
         {
             detonate(s, e);
@@ -523,6 +551,7 @@ static void rollingCharge(Shot *charge, Pilot p)
             detonate(s, NULL);
         else
             s->live = false;
+        game.learned |= HINT_BIT(CHARGE_HINT);
         detonate(charge, NULL);
         return;
     }

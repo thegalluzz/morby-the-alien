@@ -16,7 +16,7 @@ typedef struct
     Rectangle less, track, more, mute;
 } VolumeControls;
 static const VolumeControls optionsVolume = {
-    {132, 113, 28, 27}, {164, 113, 184, 27}, {352, 113, 28, 27}, {122, 152, 76, 27}};
+    {132, 100, 28, 27}, {164, 100, 184, 27}, {352, 100, 28, 27}, {122, 132, 76, 27}};
 static const VolumeControls quickVolume = {
     {289, 4, 23, 24}, {313, 4, 86, 24}, {400, 4, 23, 24}, {427, 4, 23, 24}};
 static const Rectangle audioButton = {412, 6, 65, 22}, volumeBar = {288, 3, 190, 26}, closeVolume = {454, 4, 23, 24};
@@ -25,11 +25,12 @@ static double volumeUntil;
 
 static const char *displayNames[DISPLAY_COUNT] = {"AUTO", "ARCADE", "CRT TV", "SHARP"};
 static const Rectangle displays[DISPLAY_COUNT] = {
-    {188, 53, 40, 26}, {232, 53, 52, 26}, {288, 53, 51, 26}, {343, 53, 47, 26}};
+    {188, 40, 40, 26}, {232, 40, 52, 26}, {288, 40, 51, 26}, {343, 40, 47, 26}};
+static const Rectangle hintModes[HINT_MODES] = {{232, 181, 46, 26}, {282, 181, 61, 26}, {347, 181, 43, 26}};
 static double displayUntil;
-static Rectangle music = {204, 152, 88, 27}, shake = {298, 152, 92, 27};
-static Rectangle back = {270, 213, 110, 27}, silent = {396, 6, 108, 22};
-static Rectangle bindings = {132, 213, 124, 27}, pauseKeys = {192, 175, 128, 28};
+static Rectangle music = {204, 132, 88, 27}, shake = {298, 132, 92, 27};
+static Rectangle back = {270, 235, 110, 27}, silent = {396, 6, 108, 22};
+static Rectangle bindings = {132, 235, 124, 27}, pauseKeys = {192, 175, 128, 28};
 static Rectangle keyboardTab = {171, 15, 137, 27}, touchTab = {312, 15, 72, 27}, closeKeys = {399, 15, 90, 27};
 static bool controlsOpen, showTouch;
 static bool settingsOpen, dragging;
@@ -287,6 +288,15 @@ static void adjustSettings(const bool *key)
     for (int i = 0; i < DISPLAY_COUNT; i++)
         if (clicked(displays[i]))
             selectDisplay(i);
+    for (int i = 0; i < HINT_MODES; i++)
+        if (clicked(hintModes[i]) || (key[KEY_H] && i == ((int)settings.hints + 1) % HINT_MODES))
+        {
+            settings.hints = i;
+            game.hint = NO_HINT;
+            game.dismissed = 0;
+            cue(BLIP);
+            break;
+        }
     int step = volumeStep(key, optionsVolume.track) + key[KEY_RIGHT] - key[KEY_LEFT];
     adjustVolume(&optionsVolume, step, key[KEY_M]);
     if (clicked(music) || key[KEY_B])
@@ -659,9 +669,9 @@ static void volumeControl(void)
 static void settingsPanel(void)
 {
     DrawRectangle(0, 0, WIDTH, HEIGHT, Fade(INK, .42f));
-    panel(107, 20, 298, 238);
-    label("SETTINGS", 256, 30, 2, AMBER, true);
-    label(touch ? "DISPLAY" : "DISPLAY F2", 122, 61, 1, CREAM, false);
+    panel(107, 6, 298, 270);
+    label("SETTINGS", 256, 15, 2, AMBER, true);
+    label(touch ? "DISPLAY" : "DISPLAY F2", 122, 48, 1, CREAM, false);
     for (int i = 0; i < DISPLAY_COUNT; i++)
     {
         Rectangle r = displays[i];
@@ -671,14 +681,21 @@ static void settingsPanel(void)
     }
     label(settings.display == DISPLAY_AUTO ? "SHARP GAMEPLAY / ARCADE MENUS + CUTSCENES"
                                            : TextFormat("%s ON ALL SCREENS", displayNames[settings.display]),
-          256, 83, 1, MINT, true);
-    label("MASTER VOLUME", 132, 99, 1, CREAM, false);
-    label(TextFormat("%d%%", settings.volume), 360, 99, 1, MINT, true);
-    volumeSlider(&optionsVolume, 126);
+          256, 70, 1, MINT, true);
+    label("MASTER VOLUME", 132, 86, 1, CREAM, false);
+    label(TextFormat("%d%%", settings.volume), 360, 86, 1, MINT, true);
+    volumeSlider(&optionsVolume, 113);
     button(optionsVolume.mute, silentVolume() ? "UNMUTE" : "MUTE", false);
     button(music, settings.musicOff ? "MUSIC OFF" : "MUSIC ON", false);
     button(shake, settings.screenShake ? "SHAKE ON" : "SHAKE OFF", false);
-    label(touch ? "DRAG TO ADJUST VOLUME" : "ARROWS VOLUME   M MUTE   B MUSIC   S SHAKE", 256, 191, 1, CREAM, true);
+    label(touch ? "DRAG TO ADJUST VOLUME" : "ARROWS VOLUME   M MUTE   B MUSIC   S SHAKE", 256, 164, 1, CREAM, true);
+    static const char *names[] = {"AUTO", "ALWAYS", "OFF"};
+    static const char *help[] = {"HIDE EACH TIP ONCE YOU USE THE MOVE", "REPEAT TIPS AT EACH ENCOUNTER",
+                                 "ONLY SHOW OBJECTIVES AND WARNINGS"};
+    label(touch ? "GAMEPLAY HINTS" : "GAMEPLAY HINTS H", 122, 189, 1, CREAM, false);
+    for (int i = 0; i < HINT_MODES; i++)
+        button(hintModes[i], names[i], settings.hints == (HintMode)i);
+    label(help[settings.hints], 256, 214, 1, MINT, true);
     button(bindings, touch ? "CONTROLS" : "CONTROLS  C", false);
     button(back, touch ? "BACK" : "BACK  ESC", true);
 }
@@ -829,30 +846,33 @@ static void grenadeIcon(int x, int y)
     DrawTextureRec(title, (Rectangle){0, 149, 20, 16}, (Vector2){x, y}, game.bombs ? WHITE : GRAY);
 }
 
-static int promptPad(void)
+static int promptPads(void)
 {
     switch (game.hint)
     {
-    case RUN_HINT: return 1;
+    case RUN_HINT: return RIGHT_PAD;
     case DIVE_HINT:
+    case DUCK_HINT: return DUCK_PAD;
     case CHARGE_HINT:
-    case DUCK_HINT:
-    case PLUNGE_HINT:
-    case DROP_HINT: return 2;
-    case GRENADE_HINT: return game.bombs ? 3 : 2;
+    case FLAME_HINT:
+    case PLUNGE_HINT: return DUCK_PAD | FIRE_PAD;
+    case DROP_HINT: return DUCK_PAD | JUMP_PAD;
+    case GRENADE_HINT: return game.bombs ? BOMB_PAD : DUCK_PAD | FIRE_PAD;
+    case ROLL_HINT: return DUCK_PAD | BOMB_PAD;
     case JUMP_HINT:
     case SURGE_HINT:
     case CATWALK_HINT:
     case LOW_HINT:
-    case VENT_HINT: return 4;
+    case VENT_HINT: return JUMP_PAD;
     case FIRE_HINT:
     case AIM_HINT:
     case WINDOW_HINT:
     case CARGO_HINT:
     case LASER_HINT:
     case SCOPE_HINT:
-    case CORE_HINT: return 5;
-    default: return -1;
+    case ROCKET_HINT:
+    case CORE_HINT: return FIRE_PAD;
+    default: return 0;
     }
 }
 
@@ -877,6 +897,9 @@ static void fieldPrompt(void)
         key = grenade ? (touch ? "TAP BOMB" : "E / RIGHT CLICK") : (touch ? "DUCK + FIRE" : "S + J");
         action = grenade ? "LOB A GRENADE" : "SHOOT THE LOW VENT";
         break;
+    case ROLL_HINT: key = touch ? "DUCK + BOMB" : "S + E"; action = "ROLL A GRENADE"; break;
+    case FLAME_HINT: key = touch ? "DUCK + FIRE" : "S + J"; action = "BURN THE FLOOR"; break;
+    case ROCKET_HINT: key = touch ? "DRAG FIRE UP" : "W + J / AIM UP"; action = "3 GUIDED ROCKETS"; break;
     case JUMP_HINT: key = touch ? "JUMP" : "SPACE"; action = "CLEAR THE SHOCKWAVE"; break;
     case CATWALK_HINT: key = touch ? "JUMP" : "SPACE"; action = "TAKE THE HIGH ROUTE"; break;
     case DROP_HINT: key = touch ? "DUCK + JUMP" : "S + SPACE"; action = "DROP THROUGH"; break;
@@ -1027,10 +1050,11 @@ static void status(void)
         fieldPrompt();
     else if (!transportWave() && game.pickupTime > 0 && game.pickup != KIT)
     {
-        const char *effect[] = {"", "RAPID FIRE", "CHAIN LIGHTNING", "PIERCES ARMOR",
-                                 "CLOSE RANGE", "ARMORED CANNON", "DUCK + FIRE   BURN THE FLOOR",
-                                 touch ? "DRAG FIRE UP   3 GUIDED ROCKETS" : "AIM UP   3 GUIDED ROCKETS"};
-        const char *name = TextFormat("%s   %s", gearNames[game.pickup], effect[game.pickup]);
+        const char *effect[KIT] = {"", "RAPID FIRE", "CHAIN LIGHTNING", "PIERCES ARMOR",
+                                   "CLOSE RANGE", "ARMORED CANNON"};
+        const char *name = gearNames[game.pickup];
+        if (effect[game.pickup] && settings.hints != HINTS_OFF)
+            name = TextFormat("%s   %s", name, effect[game.pickup]);
         label(name, 256, promptY(textWidth(name, 1)) + 7, 1, MINT, true);
     }
     float x = objective() - game.cam;
@@ -1113,7 +1137,7 @@ void drawUI(void)
         {
             const char *keys[] = {"LEFT", "RIGHT", "DUCK", "BOMB", "JUMP", "FIRE"};
             int focus = mode == PRACTICE ? (game.success > 0 ? 0 : lessons[game.lesson].pads)
-                                         : game.hint ? 1 << promptPad() : 0;
+                                         : promptPads();
             for (int i = 0; i < 6; i++)
             {
                 if (i == 3)

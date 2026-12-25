@@ -95,6 +95,87 @@ static void checkTraining(void)
             simulate((Input){0});
     }
     assert(game.mode == TRAINED && collected() == 1 && game.hero.hp == ARMOR);
+    beginIntro(true);
+    finishMovie();
+    assert(game.mode == PLAY && !game.score && !collected() && game.bombs == 3);
+    assert(game.learned & HINT_BIT(DUCK_HINT));
+    assert(game.learned & HINT_BIT(DROP_HINT));
+    assert(!(game.learned & HINT_BIT(PLUNGE_HINT)));
+    resetGame(BRIEFING);
+    assert(!game.learned);
+}
+
+static void checkHints(void)
+{
+    assert(settings.hints == HINTS_AUTO);
+    startStage(FLOODGATE, 0);
+    game.notice = 0;
+    game.hero.x = 186;
+    for (int i = 0; i < mission()->count; i++)
+        game.foes[i].hp = 0;
+    for (int i = 0; i < 690; i++)
+        tick((Input){0}, step);
+    assert(game.hint == FIRE_HINT && game.hintTime > 0);
+    for (int i = 0; i < 90; i++)
+        tick((Input){0}, step);
+    assert(!game.hint && !(game.learned & HINT_BIT(FIRE_HINT)));
+    game.hero.x = 110;
+    fieldHints();
+    game.hero.x = 186;
+    fieldHints();
+    assert(game.hint == FIRE_HINT);
+    tick((Input){.fire = true}, step);
+    assert(!game.hint && (game.learned & HINT_BIT(FIRE_HINT)));
+
+    // Missing a crouch reminder doesn't consume it. Once performed, Auto
+    // remembers the move on a retry. Always can teach it again.
+    game.foes[0] = (Enemy){.type = RIFLEMAN, .hp = 5, .x = 390, .fire = 10};
+    fieldHints();
+    assert(game.hint == DUCK_HINT);
+    game.foes[0].hp = 0;
+    fieldHints();
+    assert(!game.hint);
+    game.foes[0].hp = 5;
+    fieldHints();
+    assert(game.hint == DUCK_HINT);
+    tick((Input){.duck = true}, step);
+    assert(!game.hint && (game.learned & HINT_BIT(DUCK_HINT)));
+    enter(LOST);
+    startStage(FLOODGATE, 0);
+    game.notice = 0;
+    game.foes[0].type = RIFLEMAN;
+    fieldHints();
+    assert(!game.hint && (game.learned & HINT_BIT(DUCK_HINT)));
+    settings.hints = HINTS_ALWAYS;
+    fieldHints();
+    assert(game.hint == DUCK_HINT);
+    settings.hints = HINTS_OFF;
+    fieldHints();
+    assert(!game.hint);
+    tick((Input){.bomb = true}, step);
+    assert(game.learned & HINT_BIT(GRENADE_HINT));
+    settings.hints = HINTS_AUTO;
+
+    game.hero.x = 400;
+    game.hero.onDeck = true;
+    game.hero.y = 54;
+    fieldHints();
+    assert(game.hint == PLUNGE_HINT);
+    tick((Input){.duck = true, .fire = true}, step);
+    assert((game.learned & HINT_BIT(PLUNGE_HINT)) && game.hint == DROP_HINT);
+    tick((Input){.duck = true, .jump = true}, step);
+    assert(!game.hint && (game.learned & HINT_BIT(DROP_HINT)));
+
+    game.hero = (Pilot){.x = 2770, .dir = 1, .hp = ARMOR};
+    game.crossing.gate = SPILLWAY;
+    game.cam = 2615;
+    fieldHints();
+    assert(game.hint == ROLL_HINT);
+    tick((Input){.duck = true, .bomb = true}, step);
+    assert(game.learned & HINT_BIT(ROLL_HINT));
+    enter(CLEARED);
+    startStage(STARBASE, 0);
+    assert(game.learned & HINT_BIT(ROLL_HINT));
 }
 
 static void checkEncounter(void)
@@ -106,9 +187,13 @@ static void checkEncounter(void)
         wall++;
     assert(wall + 2 < mission()->count);
     Enemy *nest = &game.foes[wall];
+    bool sawWindow = false;
     for (int i = 0; i < 1200 && game.hint != DUCK_HINT; i++)
+    {
         tick(fight(true), step);
-    assert(game.shown & (1u << WINDOW_HINT));
+        sawWindow |= game.hint == WINDOW_HINT;
+    }
+    assert(sawWindow);
     assert(game.hint == DUCK_HINT && nest->fire > .5f);
     for (int i = 0; i < 350; i++)
         tick((Input){.duck = true, .dir = 1}, step);
@@ -649,6 +734,9 @@ static void checkHeavyWeapons(void)
     game.crates[0] = (Crate){game.hero.x, 0, FLAMER};
     collectGear();
     assert(game.gear == FLAMER && game.ammo == 54);
+    game.notice = game.pickupTime = 0;
+    fieldHints();
+    assert(game.hint == FLAME_HINT);
     Enemy *pack = game.foes;
     for (int i = 0; i < 3; i++)
         pack[i] = (Enemy){.type = GUARD, .x = game.hero.x + 82 + 53 * i, .hp = 3};
@@ -661,6 +749,8 @@ static void checkHeavyWeapons(void)
     game.hero.duck = true;
     armPilot((Input){.fire = true, .duck = true}, step);
     assert(game.ammo == 51 && liveShots(FIRE_LINE) == 1);
+    fieldHints();
+    assert(!game.hint && (game.learned & HINT_BIT(FLAME_HINT)));
     for (int i = 0; i < 90; i++)
         projectiles(step);
     assert(pack[0].hp == 0 && pack[1].hp == 0 && pack[2].hp == 1);
@@ -681,6 +771,9 @@ static void checkHeavyWeapons(void)
     game.crates[0] = (Crate){game.hero.x, 0, LAUNCHER};
     collectGear();
     assert(game.gear == LAUNCHER && game.ammo == 9);
+    game.notice = game.pickupTime = 0;
+    fieldHints();
+    assert(game.hint == ROCKET_HINT);
     armPilot((Input){.fire = true}, step);
     assert(liveShots(ROCKET) == 1 && game.ammo == 8);
     for (int i = 0; i < 100; i++)
@@ -692,6 +785,7 @@ static void checkHeavyWeapons(void)
     game.ammo = 3;
     armPilot((Input){.up = true, .fire = true}, step);
     assert(liveShots(SEEKER) == 3 && !game.ammo && game.gear == STANDARD);
+    assert(game.learned & HINT_BIT(ROCKET_HINT));
     for (int i = 0; i < 3; i++)
         assert(game.shots[i].target == i);
     for (int i = 0; i < 170; i++)
@@ -1091,6 +1185,7 @@ int main(void)
     startStage(game.stage, game.entryScore);
     assert(game.stage == STARBASE && game.score == 3200 && game.relays == 0);
     settings.muted = true;
+    checkHints();
     checkEncounter();
     checkWalkways();
     checkIntake();
