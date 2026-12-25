@@ -37,11 +37,13 @@ make windows
 .\builds\windows\game.exe
 ```
 
-Run `make check` on Windows to test all four missions, catwalks, shutter battles, combat moves, pickups and boss retries.
+Run `make check` on Windows to test the tutorial, hints, all four missions, catwalks, shutter battles, combat moves, pickups and boss retries.
 
 ## How to play
 
-Press **Enter** on **New Game** to start Floodgate, or **T** for the optional four-step tutorial. Open [Controls](docs/controls.png) with **C** from the main menu, Settings or pause screen. Switch between **Keyboard + Mouse** and **Touch** with **←/→**.
+Press **Enter** on **New Game** to start Floodgate, or **T** to practice ten moves at your own pace. In lesson 3, hold **S**, **↓** or **Duck** until a shot passes overhead. Training shots are harmless. Press **M** or tap **Skip** to start the campaign at any time.
+
+Open [Controls](docs/controls.png) with **C** from the main menu, Settings or pause screen. Switch between **Keyboard + Mouse** and **Touch** with **←/→**.
 
 | Action | Keyboard and mouse |
 | --- | --- |
@@ -82,6 +84,7 @@ Press **V** at the main menu or while paused. Reloading or closing the game rese
 - **Display:** **Auto** (default) keeps gameplay sharp and uses the softer Arcade look for menus and cutscenes. Choose **Arcade**, **CRT TV** or **Sharp** to apply one look to every screen. **F2** cycles through all four modes.
 - **Volume:** Starts at **25%**. Select the speaker to adjust or mute the sound, or use **−** and **+** for 5% steps.
 - **Music and screen shake:** In Settings, press **B** to toggle music or **S** to toggle screen shake.
+- **Gameplay hints:** Press **H** in Settings to cycle through **Auto** (default), **Always** and **Off**. Auto remembers moves you’ve practiced or used in the campaign. Always repeats tips at later encounters. Off keeps mission objectives and hazard warnings visible.
 
 ## 3D models
 
