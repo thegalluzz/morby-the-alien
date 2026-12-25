@@ -18,6 +18,7 @@ enum
     ARMOR = 4,
     GRENADES = 4,
     FOES = 96,
+    MAX_SPANS = 64,
     CRATES = 32,
     SHOTS = 96,
     PARTICLES = 300
@@ -62,6 +63,7 @@ typedef enum
     CARGO,
     CARRIER,
     DREDGER,
+    SENTINEL,
     WARDEN,
     JAILOR,
     KING,
@@ -105,7 +107,7 @@ typedef struct
 typedef enum
 {
     REGULAR, LOW_BURST, STRAFE, TWIN_MORTAR, REAR_DROP,
-    DOOR, WINDOW, VAULT, FAST_ROPE, OUTFALL
+    DOOR, WINDOW, VAULT, FAST_ROPE, OUTFALL, MOTORCADE
 } Tactic;
 typedef struct
 {
@@ -285,6 +287,7 @@ typedef struct
     Gear pickup;
     FollowUp follow;
     Crossing crossing;
+    float collapse[MAX_SPANS];
     Arc arcs[3];
     Pilot hero;
     Enemy foes[FOES];
@@ -372,6 +375,7 @@ void loadScene(void);
 void unloadScene(void);
 void drawScene(void);
 void drawMoveGuide(void);
+int enemyHP(EnemyKind type);
 void loadUI(void);
 void unloadUI(void);
 void drawUI(void);

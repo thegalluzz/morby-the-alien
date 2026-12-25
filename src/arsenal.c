@@ -141,8 +141,7 @@ static void aim(Input in)
     for (int i = 0; i < CRATES; i++)
     {
         float d = (game.crates[i].x - p->x) * p->dir;
-        if (!p->aim && game.crates[i].hp && d > 0 &&
-            (game.stage != FLOODGATE || fabsf(p->y - game.crates[i].y) < 28))
+        if (!p->aim && game.crates[i].hp && d > 0 && fabsf(p->y - game.crates[i].y) < 28)
             nearest = fminf(nearest, d);
     }
     for (int i = 0; i < mission()->count; i++)
@@ -151,12 +150,13 @@ static void aim(Input in)
         float d = (e->x - p->x) * p->dir;
         // Just above a gunner (or directly under one), pressing straight
         // down or up should work even if the muzzle is past their centre.
-        bool vertical = game.stage == FLOODGATE && (down || in.up || (drag && in.aimY > fabsf(in.aimX))) &&
+        bool vertical = (down || in.up || (drag && in.aimY > fabsf(in.aimX))) &&
                         d > -4 && d <= 0 && fabsf(center(*e) - y) > 31;
         if (e->hp <= 0 || (d <= 0 && !vertical) || d >= nearest || buried(*e) || !inView(*e))
             continue;
         float angle = atan2f(center(*e) - y, fmaxf(1, d - 7));
-        bool above = elevated(e->type) || (e->y > 0 && (e->type == PIN || e->tactic == VAULT));
+        bool above = elevated(e->type) || (e->y > 0 && (e->type == PIN || e->type == RELAY ||
+                     e->type == SENTINEL || e->tactic == VAULT));
         if (p->aim == 0 && (above || e->type == NEST || e->type == ROLLER || kneeling(*e) || p->duck))
             continue;
         bool high = above || (e->type == MARINE && e->y > 0) || (e->type == OVERLORD && e->phase == 1);
@@ -200,7 +200,11 @@ static bool melee(Pilot *p)
             strike(e, p->combo == 3 ? 5 : p->combo == 2 ? 2 : 3);
         }
         if (e->hp > 0 && e->type != LOOKOUT)
+        {
             e->x = limit(e->x + p->dir * (kick ? 40 : limit(34 - dx, 0, 16)), 20, mission()->exitX);
+            if (game.crossing.wave && mission()->wave[i].wave)
+                e->x = limit(e->x, nextGate()->x - GATE_FRAME + 25, nextGate()->x - 37);
+        }
         cue(KNIFE);
         return true;
     }
@@ -461,10 +465,11 @@ static void friendlyShot(Shot *s, float dt)
             (s->pierced[j / 32] & (1u << (j % 32))))
             continue;
         bool big = e->type >= WARDEN && e->type != OVERLORD;
-        float w = e->type == CARRIER ? 52 : e->type == DREDGER ? 40 : big ? 45 :
+        bool machine = e->type == DREDGER || e->type == SENTINEL;
+        float w = e->type == CARRIER ? 52 : machine || e->tactic == MOTORCADE ? 40 : big ? 45 :
                   beast(e->type) || e->type == NEST || e->type == CARGO ? 22 : e->type == PIN ? 19 : 14;
         float h = e->type == CARRIER || e->type == PIN ? 18 : e->type == CARGO ? 15 :
-                  big || e->type == DREDGER ? 32 : kneeling(*e) ? 11 : e->type == ROLLER ? 10 :
+                  big || machine ? 32 : kneeling(*e) ? 11 : e->type == ROLLER ? 10 :
                   flying(e->type) || e->type == LASER || beast(e->type) ? 14 : 24;
         if (!overlap(s, e->x, center(*e), w, h + (flame ? 6 : 0)))
             continue;
@@ -533,7 +538,7 @@ static bool stoppedByCover(Shot *s)
 {
     // Grates pass fire both ways. Plain timber boxes can absorb three
     // rounds; leave numbered supplies for the player to open.
-    if (game.stage != FLOODGATE || s->kind != HOT || s->y > 28)
+    if (s->kind != HOT || s->y > 28)
         return false;
     for (int i = 0; i < CRATES; i++)
     {

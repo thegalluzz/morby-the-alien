@@ -71,13 +71,18 @@ static void checkEncounter(void)
         wall++;
     assert(wall + 2 < mission()->count);
     Enemy *nest = &game.foes[wall];
-    for (int i = 0; i < 1200 && game.hint != GRENADE_HINT; i++)
+    for (int i = 0; i < 1200 && game.hint != DUCK_HINT; i++)
         tick(fight(true), step);
     assert(game.shown & (1u << WINDOW_HINT));
+    assert(game.hint == DUCK_HINT && nest->fire > .5f);
+    for (int i = 0; i < 350; i++)
+        tick((Input){.duck = true, .dir = 1}, step);
+    assert(nest->cycle >= 5 && game.hero.duck);
+    tick((Input){0}, step);
     assert(game.hint == GRENADE_HINT && game.hero.x > 900);
     assert(game.hero.hp == ARMOR && game.bombs == 3);
     int hp = nest->hp;
-    for (int i = 0; i < 160; i++)
+    for (int i = 0; i < 43; i++)
         tick(advance, step);
     assert(nest->hp == hp); // Walking fire ricochets off the mantlet.
     tick((Input){.dir = 1, .bomb = true, .fire = true}, step);
@@ -152,8 +157,8 @@ static void checkWalkways(void)
     for (int i = 0; i < mission()->count; i++)
         game.foes[i].hp = 0;
     Walkway lift = {0};
-    for (int i = 0; i < walkwayCount && !lift.travel; i++)
-        lift = walkways[i];
+    for (int i = 0; i < route()->count && !lift.travel; i++)
+        lift = route()->spans[i];
     assert(lift.travel);
     game.hero.x = lift.left + 40;
     game.hero.y = 110;
@@ -169,7 +174,7 @@ static void checkWalkways(void)
         tick((Input){0}, step);
     assert(!game.hero.y && !game.hero.onDeck);
     startStage(STARBASE, 0);
-    assert(!landingHeight(400, 55, 53, step));
+    assert(landingHeight(400, 55, 53, step) == 54);
     resetGame(PRACTICE);
     assert(!landingHeight(400, 55, 53, step));
 }
@@ -188,10 +193,10 @@ static void arrive(int gate)
     game.crossing.gate = gate;
     game.parts[0].taken = gate > INTAKE;
     game.parts[1].taken = gate > PUMP_ROOM;
-    game.cam = gates[gate].x - GATE_FRAME;
+    game.cam = route()->gates[gate].x - GATE_FRAME;
     game.hero.x = game.cam + 155;
     tick((Input){0}, step);
-    assert(game.crossing.wave == gates[gate].firstWave);
+    assert(game.crossing.wave == route()->gates[gate].firstWave);
 }
 
 static void clearWave(void)
@@ -221,7 +226,7 @@ static void checkIntake(void)
     clearWave();
     for (int i = 0; i < 120; i++)
         tick((Input){.dir = -1}, step);
-    assert(game.crossing.wave == gates[INTAKE].lastWave && game.cam == cam);
+    assert(game.crossing.wave == route()->gates[INTAKE].lastWave && game.cam == cam);
     clearWave();
     for (int i = 0; i < 150; i++)
         tick((Input){.dir = -1}, step);
@@ -230,15 +235,15 @@ static void checkIntake(void)
     for (int i = 0; i < 500 && !game.crossing.go; i++)
     {
         tick((Input){.dir = 1}, step);
-        assert(game.hero.x <= gates[INTAKE].x - 40);
+        assert(game.hero.x <= route()->gates[INTAKE].x - 40);
     }
     assert(collected() == 1 && game.crossing.go && game.crossing.gate == SPILLWAY);
     for (int i = 0; i < 75; i++)
         tick((Input){.dir = 1}, step);
-    assert(game.hero.x > gates[INTAKE].x);
+    assert(game.hero.x > route()->gates[INTAKE].x);
     for (int i = 0; i < 220; i++)
         tick((Input){.dir = -1}, step);
-    assert(game.hero.x < gates[INTAKE].x && !game.crossing.wave && !game.crossing.go);
+    assert(game.hero.x < route()->gates[INTAKE].x && !game.crossing.wave && !game.crossing.go);
 }
 
 static void checkBreach(void)
@@ -256,7 +261,7 @@ static void checkBreach(void)
     for (int i = 0; i < 45; i++)
         tick((Input){0}, step);
     assert(pinsLeft() == 1 && !game.crossing.lift && game.crossing.spill > 0);
-    assert(game.crossing.wave == gates[OUTER_WALL].lastWave && game.bombs == 3);
+    assert(game.crossing.wave == route()->gates[OUTER_WALL].lastWave && game.bombs == 3);
     for (int i = 0; i < mission()->count; i++)
         if (game.foes[i].type == NEST && mission()->wave[i].wave)
             assert(game.foes[i].hp <= 0);
@@ -305,7 +310,7 @@ static void checkCarrier(void)
             }
         }
         assert(ropes == (intercept ? 0 : 2));
-        assert(game.crossing.wave == gates[VIADUCT].firstWave + 1 + intercept);
+        assert(game.crossing.wave == route()->gates[VIADUCT].firstWave + 1 + intercept);
     }
 }
 
@@ -547,8 +552,7 @@ static void checkHeavyWeapons(void)
 static void setUpAttack(Stage stage, Attack attack)
 {
     startStage(stage, 0);
-    if (stage == FLOODGATE)
-        game.crossing.gate = GATE_COUNT;
+    game.crossing.gate = GATE_COUNT;
     for (int i = 0; i < mission()->count - 1; i++)
         game.foes[i].hp = 0;
     game.relays = 2;
@@ -641,9 +645,9 @@ static Input holdLock(bool grenades)
         float height = center(*target) - p.y - 22;
         in.up = height > 19;
         in.duck = height < -23 || (!in.up && !p.y && (infantry(target->type) || target->type == NEST));
-        if (target->type == DREDGER)
+        if (target->type == DREDGER || target->type == SENTINEL)
         {
-            in.dir = p.x < g->x - 324 ? 1 : 0;
+            in.dir = p.x < g->x - 324 || p.dir < 0 ? 1 : 0;
             in.bomb = grenades && game.bombs && target->open > 0 && p.throwing <= 0;
         }
     }
@@ -657,14 +661,24 @@ static Input holdLock(bool grenades)
         Shot s = game.shots[i];
         if (!s.live || !hostile(s.kind))
             continue;
+        if (s.kind == COLUMN && s.age > .18f && fabsf(p.x - s.x) < 52)
+        {
+            in.dir = s.x < g->x - 340 ? 1 : -1;
+            in.duck = false;
+        }
         float d = (s.x - p.x) * (s.vx < 0 ? 1 : -1);
         if (d > 99 || d < -14)
             continue;
-        if (s.kind == SURGE || s.kind == CHARGE || (s.kind == HOT && fabsf(s.vy) > 10))
+        if (s.kind == SHELL && s.age > .71f && fabsf(s.x + s.vx * (1 - s.age) - p.x) < 52)
+            in.jump = !p.y;
+        if (s.kind == SURGE || s.kind == SHOCK || s.kind == CHARGE ||
+            (s.kind == HOT && fabsf(s.vy) > 10 && s.y < 85))
             in.jump = !p.y;
         else if (!p.y && (s.kind == HOT || s.kind == BEAM))
             in.duck = true;
     }
+    if (g->battle == MAGMA && c.elapsed < .85f)
+        return (Input){.dir = p.x < g->x - 195, .jump = !p.y, .fire = true};
     if (in.jump && !p.onDeck)
         in.duck = false;
     if (in.duck)
@@ -734,7 +748,7 @@ static Input fight(bool grenades)
             in.duck = true;
         else if (s.kind == COLUMN)
         {
-            if (s.age > .22f)
+            if (s.age > .22f && boss()->hp > 0)
                 in.dir = p.x > s.x - 58 ? -1 : 0;
         }
         else if (s.kind == SHELL)
@@ -764,6 +778,14 @@ static Input fight(bool grenades)
     }
     if (p.onDeck && !in.dir && !in.up)
         in.jump = in.duck = true;
+    if (p.onDeck && in.dir && !in.up && game.stage != FLOODGATE)
+        for (int i = 0; i < mission()->count; i++)
+        {
+            Enemy e = game.foes[i];
+            float d = (e.x - p.x) * p.dir;
+            if (e.hp > 0 && !buried(e) && center(e) < p.y && d > 0 && d < 192)
+                in.duck = true;
+        }
     return in;
 }
 

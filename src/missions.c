@@ -27,13 +27,14 @@ static const Spawn forest[] = {
     {1960, GUARD, 0, 0, DOOR, 1}, {1860, GUARD, 0, 0, DOOR, 1},
     {1696, GUARD, 0, 54, VAULT, 1},
     {1642, GUARD, 0, 0, DOOR, 2}, {1942, LOOKOUT, 1, 104, WINDOW, 2},
+    {1850, MARINE, 0, 230, REGULAR, 2},
 
     LEAP(2344, 54), {2468, GUARD}, {2590, GUARD}, PORT(2550, 104),
     FORT(2920), PACK(2974), {3220, GUARD},
     {3760, ROLLER}, {4100, SNAPPER}, PORT(4320, 54),
 
     // Shoot the two orange pins, then take the high road over the runoff.
-    LOCKS(4900, 3), {4750, GUARD, 0, 0, DOOR, 3}, {4772, GUARD, 0, 104, VAULT, 3},
+    LOCKS(4900, 3), {4750, MARINE, 0, 0, DOOR, 3}, {4772, GUARD, 0, 104, VAULT, 3},
     {5170, SNAPPER}, {5480, ROLLER, .tactic = OUTFALL}, {5560, DRONE},
     LEAP(5710, 104), {5910, GUARD}, {6150, ROLLER, .tactic = OUTFALL},
     {6320, SNAPPER}, {6510, DRONE}, {6860, JETPACK},
@@ -45,101 +46,127 @@ static const Spawn forest[] = {
     {7584, MARINE, 0, 132, FAST_ROPE, 5}, {7660, MARINE, 0, 132, FAST_ROPE, 5},
     {7452, GUARD, 0, 0, DOOR, 6}, {7740, GUARD, 0, 0, DOOR, 6},
     {7696, GUARD, 0, 104, VAULT, 6}, {7794, MARINE, 0, 240, REGULAR, 6},
-    {8120, GUARD}, {8320, MORTAR}, LEAP(8432, 54), PATROL(8590), PACK(8652),
+    {7520, LOOKOUT, 0, 54, WINDOW, 6},
+    {8120, GUARD}, TWIN(8320), LEAP(8432, 54), PATROL(8590), PACK(8652),
 
     // The Dredger carries the gyro. Give the player a clean run with
     // the flamethrower before the gunners start shooting across the road.
     {9180, DREDGER, 2, 0, REGULAR, 7},
     {9500, SNAPPER}, {9610, SNAPPER}, {9780, GUARD}, LEAP(9768, 54),
-    {10180, RIFLEMAN}, PORT(10446, 104), {10510, SAPPER},
-    LOW(10960), {11130, DRONE}, LEAP(11400, 104),
+    {10180, RIFLEMAN}, PORT(10446, 104), {10510, SAPPER}, {10620, JETPACK},
+    LOW(10960), PORT(10912, 54), {11130, DRONE}, LEAP(11400, 104),
 
     // Drop the pack on the bunker to take out the bottom pin with it.
     // Breaking either pin triggers the flanking squad.
     LOCKS(12000, 8), {11816, LOOKOUT, 0, 104, WINDOW, 8},
     {11838, NEST, 0, 0, REGULAR, 8}, {11888, CARGO, 0, 83, REGULAR, 8},
-    {11614, GUARD, 0, 0, DOOR, 9}, {11850, SAPPER, 0, 0, DOOR, 9},
+    {11614, MARINE, 0, 0, DOOR, 9}, {11850, SAPPER, 0, 0, DOOR, 9},
+    {11902, GUARD, 0, 104, VAULT, 9},
     FORT(12280), PACK(12334), {12510, MORTAR}, PORT(12510, 104),
     PATROL(12750), STRAFER(12960), {13030, SNAPPER}, TWIN(13140),
     {13750, WARDEN, 3}
 };
 
+#define BAY(x, kind, n) {x, kind, 0, 0, DOOR, n}
+#define BALCONY(x, y, n) {x, LOOKOUT, 0, y, WINDOW, n}
+#define DROP(x, n) {x, MARINE, 0, 235, REGULAR, n}
+#define DEFENSE(x, kind, n) {x, kind, .wave = n}
+#define HOIST(x, n) {x, CARGO, 0, 91, REGULAR, n}
+#define TRUCK(x, n) {x, MORTAR, 0, 0, MOTORCADE, n}
 static const Spawn station[] = {
-    {353, MARINE}, {491, CRAWLER}, {702, MARINE},
+    {353, MARINE}, {491, CRAWLER}, PORT(702, 104),
     {1150, LASER}, {1460, CRAWLER},
-    DETAIL(1780), STRAFER(1980),
-    FORT(2340), {2480, RELAY},
-    {2790, LASER}, {3060, SAPPER}, {3160, CRAWLER},
+    LEAP(1790, 54), {1880, MARINE}, STRAFER(1980),
+    // Break out of the cell block and knock out the first shield feed.
+    BAY(2420, MARINE, 1), BALCONY(2220, 54, 1), DROP(2330, 1),
+    DEFENSE(2350, NEST, 2), DEFENSE(2480, RELAY, 2), DROP(2140, 2),
+    {2790, LASER}, {3060, SAPPER}, PORT(3110, 104), {3160, CRAWLER},
     RAPPEL(3510), {3820, RIFLEMAN}, {4020, CRAWLER},
-    {4380, LASER}, {4530, DRONE}, {4680, LASER},
-    {5020, ROLLER}, {5210, MARINE}, LOW(5360),
+    DEFENSE(4380, LASER, 3), BAY(4650, MARINE, 3), DEFENSE(4710, LASER, 3), DROP(4560, 3),
+    {5020, ROLLER}, PORT(5210, 104), LOW(5360),
 
     // Tight groups give the Arc Emitter a path through an entire squad.
-    DETAIL(5990), {6125, DRONE}, DETAIL(6310),
+    {5920, MARINE}, {6000, MARINE},
+    BAY(6100, MARINE, 4), DROP(6360, 4), BALCONY(6410, 104, 4),
+    DROP(6130, 5), BAY(6320, SAPPER, 5), BAY(6420, MARINE, 5), BALCONY(6410, 104, 5),
     {6610, CRAWLER}, {6700, CRAWLER}, {6790, DRONE},
     {7210, ROLLER}, {7480, LASER}, {7620, MARINE},
-    {7930, RIFLEMAN}, {8170, JETPACK}, {8280, MARINE},
-    FORT(8710), {8910, LASER}, {9020, RELAY},
+    PORT(7930, 104), {8170, JETPACK}, {8280, MARINE},
+    DEFENSE(8770, NEST, 6), HOIST(8800, 6), BALCONY(8910, 104, 6), DROP(8980, 6),
+    DEFENSE(8910, LASER, 7), {9020, RELAY, 0, 104, REGULAR, 7}, BAY(8700, MARINE, 7),
     FLANK(9290), {9370, MARINE}, {9500, CRAWLER}, {9600, CRAWLER},
     {9910, LASER}, {10090, LASER}, {10270, MARINE},
-    RAPPEL(10650), STRAFER(10850), DETAIL(11060),
+    RAPPEL(10650), PORT(10850, 104), DETAIL(11060),
     {11420, ROLLER}, LOW(11630), {11790, CRAWLER},
-    FORT(12170), {12440, DRONE}, {12550, CRAWLER},
-    {12920, LASER}, RAPPEL(13080), {13370, RIFLEMAN},
-    {13770, CRAWLER}, {13920, SAPPER}, {14070, LASER},
+    BAY(12310, MARINE, 8), BALCONY(12100, 54, 8), DROP(12390, 8),
+    DEFENSE(12405, SENTINEL, 9), {12650, CRAWLER},
+    {12920, LASER}, RAPPEL(13080), PORT(13310, 104), {13370, RIFLEMAN},
+    {13770, CRAWLER}, {13920, SAPPER}, PORT(13990, 104), {14070, LASER},
     {14700, JAILOR}
 };
 
 static const Spawn market[] = {
-    {474, BURROWER}, {650, GUARD}, {810, BURROWER},
-    {1140, LOOKOUT}, {1440, BURROWER}, TWIN(1590),
-    {1920, RIFLEMAN}, {2160, GUARD}, {2300, BURROWER},
-    {2640, LOOKOUT}, {2880, GUARD}, LOW(2950), {3070, SAPPER},
+    {474, BURROWER}, PORT(650, 104), {810, BURROWER},
+    PORT(1140, 54), {1440, BURROWER}, TWIN(1590),
+    BALCONY(1920, 54, 1), BAY(2160, GUARD, 1),
+    BAY(1850, SAPPER, 2), BALCONY(2130, 104, 2), DROP(2020, 2), {2340, BURROWER},
+    PORT(2640, 54), {2880, GUARD}, LOW(2950), {3070, SAPPER},
     {3490, BURROWER}, {3640, RIFLEMAN}, STRAFER(3800),
 
     // Line up the bunkers and their gun crews for a single piercing shot.
     FORT(4460), {4620, MORTAR}, PATROL(4860),
-    FORT(5230), {5600, LOOKOUT}, {5730, SNAPPER}, LOW(5820),
+    DEFENSE(5230, NEST, 3), HOIST(5280, 3), LOCKS(5410, 3), BALCONY(5030, 54, 3),
+    PORT(5600, 54), {5730, SNAPPER}, LOW(5820),
     {6100, ROLLER}, {6340, BURROWER}, {6470, BURROWER},
     TWIN(6830), {6940, RIFLEMAN}, {7160, JETPACK},
-    {7590, LOOKOUT}, {7710, MORTAR}, {7910, BURROWER},
-    FLANK(8160), RAPPEL(8330), {8520, RIFLEMAN}, {8720, LOOKOUT},
+    PORT(7590, 54), {7710, MORTAR}, {7910, BURROWER},
+    DROP(8330, 4), BALCONY(8520, 104, 4), BAY(8580, MARINE, 4),
+    BAY(8270, SAPPER, 5), BAY(8490, GUARD, 5), BALCONY(8580, 104, 5),
     {9100, BURROWER}, {9210, BURROWER}, TWIN(9370),
 
     // Steal the rig under the crane and punch through the scrapyard convoy.
     PATROL(9830), FORT(10090), {10260, MORTAR}, DETAIL(10470),
-    {10760, ROLLER}, {10880, SAPPER}, TWIN(11020), PATROL(11240),
+    {10760, ROLLER}, TRUCK(11140, 6), BALCONY(11240, 104, 6),
+    TRUCK(11210, 7), BAY(10950, GUARD, 7), DROP(11100, 7),
+    TRUCK(11110, 8), TRUCK(11240, 8), HOIST(11190, 8), BAY(10950, MARINE, 8),
     {11610, BURROWER}, {11780, JETPACK}, {11980, RIFLEMAN},
-    {12320, ROLLER}, STRAFER(12430), {12510, LOOKOUT}, {12690, SNAPPER},
+    {12320, ROLLER}, STRAFER(12430), PORT(12510, 104), {12690, SNAPPER},
     RAPPEL(13060), TWIN(13360), LOW(13470),
-    FORT(13950), {14080, MORTAR}, {14380, BURROWER},
-    {14680, LOOKOUT}, TWIN(14830), {14960, SNAPPER},
+    BAY(13830, MARINE, 9), BALCONY(14080, 104, 9), TRUCK(14015, 9),
+    DEFENSE(14050, NEST, 10), HOIST(14113, 10), LOCKS(14230, 10), {14380, BURROWER},
+    PORT(14680, 104), TWIN(14830), {14960, SNAPPER},
     {15600, KING}
 };
 
 static const Spawn fortress[] = {
-    {360, IMMORTAL}, {565, WASP}, {759, MARINE},
+    {360, IMMORTAL}, {565, WASP}, PORT(720, 104),
     {1310, IMMORTAL}, {1460, JETPACK}, {1650, CRAWLER},
-    {2150, LASER}, LOW(2330), {2460, ROLLER},
-    {2880, WASP}, {3030, IMMORTAL}, {3230, LOOKOUT},
+    {2150, LASER}, BAY(2450, IMMORTAL, 1), BALCONY(2580, 104, 1),
+    DROP(2300, 2), BAY(2520, SAPPER, 2), BAY(2620, MARINE, 2),
+    {2880, WASP}, {3030, IMMORTAL}, PORT(3300, 54),
     RAPPEL(3650), {3810, RIFLEMAN}, {4100, CRAWLER},
 
     // A close-range rush at the first scatter cannon, then mixed squads.
     {4570, BURROWER}, {4675, BURROWER}, {4760, CRAWLER},
     DETAIL(5000), {5290, IMMORTAL}, STRAFER(5410),
-    FORT(5830), {6010, LOOKOUT},
+    BAY(5720, MARINE, 3), BALCONY(6010, 104, 3),
+    DEFENSE(5960, NEST, 4), HOIST(6010, 4), LOCKS(6120, 4),
     {6460, LASER}, {6660, IMMORTAL}, {6810, SAPPER},
-    DETAIL(7240), {7370, WASP}, {7670, ROLLER},
+    {7260, MARINE}, PORT(7360, 104), {7510, MARINE}, {7670, ROLLER},
     {8020, JETPACK}, {8170, RIFLEMAN}, {8410, CRAWLER},
-    FORT(8880), TWIN(9050), {9230, WASP},
-    {9620, LOOKOUT}, {9780, BURROWER}, {9930, LASER},
+    BALCONY(9000, 104, 5), BAY(9240, MARINE, 5), DROP(9170, 5),
+    BAY(8980, MARINE, 6), DROP(9160, 6), BAY(9280, MARINE, 6),
+    PORT(9620, 54), {9780, BURROWER}, {9930, LASER},
     FLANK(10240), DETAIL(10310), {10510, ROLLER}, {10670, WASP},
     {11110, RIFLEMAN}, {11270, IMMORTAL}, TWIN(11550),
     {11880, SNAPPER}, {11980, BURROWER}, {12130, WASP},
-    FORT(12500), {12690, LASER}, {12900, IMMORTAL},
+    DEFENSE(12400, LASER, 7), BAY(12670, MARINE, 7), DEFENSE(12740, LASER, 7),
+    DROP(12410, 8), BAY(12590, MARINE, 8), BALCONY(12710, 104, 8), {12980, IMMORTAL},
     RAPPEL(13250), STRAFER(13430), {13540, CRAWLER},
     {13910, LASER}, {14020, RIFLEMAN}, {14170, ROLLER},
-    FORT(14610), TWIN(14770), {14990, WASP},
+    BALCONY(14770, 104, 9), BAY(14830, MARINE, 9),
+    DROP(14510, 10), BAY(14720, SAPPER, 10), DROP(14810, 10),
+    DEFENSE(14710, NEST, 11), HOIST(14770, 11), LOCKS(14900, 11), {15000, WASP},
     {15320, SAPPER}, {15470, JETPACK}, {15640, IMMORTAL},
     {16220, OVERLORD}
 };
@@ -148,34 +175,44 @@ static const Spawn fortress[] = {
 const Mission missions[STAGES] = {
     [FLOODGATE] = {"FLOODGATE", "WARDEN", "RECOVER ALL THREE PARTS",
                    "REPAIR YOUR SHIP BEFORE THE GATE CLOSES", "SHIP", 255, 13920, 160,
-                   {{258}, {735}, {502, KIT, 54}, {1570, KIT}, {2178, KIT}, {2660}, {2820, VULCAN, 54},
-                    {3420, KIT}, {3920, KIT}, {4460}, {5040, KIT}, {5660, KIT, 104}, {6030},
-                    {6384, VULCAN, 104}, {7090, KIT}, {7200, VULCAN}, {7960, KIT}, {8510, KIT}, {8830, KIT},
+                   {{258}, {735}, {502, KIT, 54}, {1570, KIT}, {2178}, {2660}, {2820, VULCAN, 54},
+                    {3420, KIT}, {3920}, {4460}, {5040, KIT}, {5660, KIT, 104}, {6030},
+                    {6384, VULCAN, 104}, {7090, KIT}, {7200, VULCAN}, {7960, KIT}, {8510}, {8830, KIT},
                     {9126, VULCAN, 104},
-                    {9350, FLAMER}, {9980, KIT}, {10640}, {10900}, {11226, KIT, 54}, {11510, KIT},
+                    {9350, FLAMER}, {9980, KIT}, {10640}, {10900}, {11226, KIT, 54}, {11510},
                     {12070, VULCAN}, {12590}, {13380, KIT}}, WAVE(forest)},
     [STARBASE] = {"STARBASE", "THE JAILOR", "DESTROY BOTH COOLANT RELAYS",
                   "ESCAPE TO THE POD BEFORE MELTDOWN", "POD", 270, 15450, 165,
                   {{240}, {870, KIT}, {1560, VULCAN}, {2150, KIT}, {2630}, {3310, KIT}, {4190, KIT},
-                   {4860, KIT}, {5680, ARC_GUN}, {6390, KIT}, {6950}, {7780}, {8470, KIT}, {9210, ARC_GUN},
+                   {4860, KIT}, {5680, ARC_GUN}, {6390, KIT}, {6950}, {7780, KIT}, {8470}, {9210, ARC_GUN},
                    {9750, KIT}, {10350, LAUNCHER}, {11250}, {11960, KIT}, {12700, ARC_GUN}, {13610, KIT},
-                   {14320, KIT}}, WAVE(station)},
+                   {14320, KIT}, {616, VULCAN, 104}, {3060, ARC_GUN, 104}, {6350, KIT, 104},
+                   {8470, LAUNCHER, 104}, {10900, KIT, 104}, {12285, ARC_GUN, 104}}, WAVE(station)},
     [BONEYARD] = {"THE BONEYARD", "SCRAP KING", "TAKE THE SCRAP KING'S FLIGHT LOG",
                   "STEAL A FREIGHTER AND FOLLOW THE COORDINATES", "SHIP", 285, 15790, 182,
                   {{251}, {892, KIT}, {1650}, {2420, KIT}, {3250, VULCAN}, {4130, RAIL}, {5080},
                    {5420}, {5900}, {6620, KIT}, {7280, ARC_GUN}, {8060, KIT}, {8860},
                    {9560, KIT}, {9640, RIG}, {11510, KIT}, {12100, KIT}, {12880, ARC_GUN},
-                   {13570, KIT}, {13700, RAIL}, {14550}, {15210, KIT}}, WAVE(market)},
+                   {13570, KIT}, {13700, RAIL}, {14550}, {15210, KIT}, {725, VULCAN, 104},
+                   {3900, KIT, 104}, {5770, RAIL, 104}, {7770, KIT, 104}, {11020, KIT, 54},
+                   {13240, RAIL, 104}}, WAVE(market)},
     [INFERNO] = {"INFERNO", "OVERLORD VARK", "BRING DOWN OVERLORD VARK",
                   "JUMP THE FIRE VENTS AND STEAL HIS STARSHIP", "SHIP", 300, 16420, 204,
                   {{240, VULCAN}, {820, KIT}, {1820, KIT}, {2670, ARC_GUN}, {3430, KIT}, {4330, SCATTER},
-                   {5590, KIT}, {6180, ARC_GUN}, {6920, KIT}, {7870}, {8570, RAIL}, {9400, KIT},
+                   {5590, KIT}, {6180, ARC_GUN}, {6920, KIT}, {7870, KIT}, {8570, RAIL}, {9400, KIT},
                    {10070, LAUNCHER}, {10920, KIT}, {11690, FLAMER}, {12250, KIT}, {13060, ARC_GUN},
-                   {13760, KIT}, {14350, RAIL}, {15120, KIT}, {15840, KIT}}, WAVE(fortress)}
+                   {13760, KIT}, {14350, RAIL}, {15120, KIT}, {15840, KIT}, {640, KIT, 104},
+                   {3860, LAUNCHER, 104}, {5410, KIT, 104}, {8220, KIT, 104}, {9810, RAIL, 104},
+                   {13440, KIT, 104}, {15540, LAUNCHER, 104}, {4280, KIT}, {8800, KIT}, {13020, KIT}}, WAVE(fortress)}
 };
 
 Attack nextAttack(Enemy e)
 {
+    if (e.type == WARDEN && e.phase)
+    {
+        static const Attack lastStand[] = {CROSS_FIRE, AFTERSHOCK, RUSH, SIGHT, BARRAGE, STOMP};
+        return lastStand[e.cycle % 6];
+    }
     // The preview and the actual strike read the same sequence. Leave a
     // recovery after each heavy attack so the player can punish it.
     static const Attack attacks[][6] = {
@@ -194,6 +231,23 @@ Attack nextAttack(Enemy e)
 static Hint opportunity(void)
 {
     Pilot p = game.hero;
+    const Gate *gate = nextGate();
+    // Never suggest dropping onto the caldera floor during a flood.
+    if (gate && gate->battle == MAGMA && game.crossing.wave)
+        return NO_HINT;
+    if (p.onDeck && !transportWave())
+    {
+        if (game.hint == DROP_HINT || !(game.shown & (1u << DROP_HINT)))
+            return DROP_HINT;
+        if (!p.duck && p.aim < .18f && (game.hint == PLUNGE_HINT || !(game.shown & (1u << PLUNGE_HINT))))
+            for (int i = 0; i < mission()->count; i++)
+            {
+                Enemy e = game.foes[i];
+                float d = (e.x - p.x) * p.dir;
+                if (e.hp > 0 && !buried(e) && center(e) < p.y && d >= 0 && d < 192)
+                    return PLUNGE_HINT;
+            }
+    }
     if (game.stage == FLOODGATE)
     {
         if (transportWave())
@@ -204,17 +258,6 @@ static Hint opportunity(void)
             return FIRE_HINT;
         if (p.x > 271 && p.x < 446 && !p.y)
             return CATWALK_HINT;
-        if (p.onDeck && (game.hint == DROP_HINT || !(game.shown & (1u << DROP_HINT))))
-            return DROP_HINT;
-        if (p.onDeck && !p.duck && p.aim < .18f &&
-            (game.hint == PLUNGE_HINT || !(game.shown & (1u << PLUNGE_HINT))))
-            for (int i = 0; i < mission()->count; i++)
-            {
-                Enemy e = game.foes[i];
-                float d = (e.x - p.x) * p.dir;
-                if (e.hp > 0 && !buried(e) && center(e) < p.y && d >= 0 && d < 192)
-                    return PLUNGE_HINT;
-            }
         // A jump clears about 0.8 seconds of fire. Wait for the rounds to
         // approach so an immediate jump clears both, even if the gunner died.
         if (!p.y)
@@ -247,16 +290,18 @@ static Hint opportunity(void)
         float d = e.x - p.x;
         if (e.hp <= 0 || d < 0 || d > 330 || buried(e))
             continue;
+        if (e.tactic == WINDOW && !game.crossing.wave && p.y < e.y && p.aim < .18f)
+            return WINDOW_HINT;
+        if (e.type == CARGO && p.y < 60 && p.aim < .18f)
+            return CARGO_HINT;
         if (game.stage == FLOODGATE)
         {
-            if (e.tactic == WINDOW && !game.crossing.wave && p.y < e.y && p.aim < .18f)
-                return WINDOW_HINT;
-            if (e.type == CARGO && p.y < 60 && p.aim < .18f)
-                return CARGO_HINT;
             if (e.type == JETPACK && !p.duck)
                 return DIVE_HINT;
             if (e.type == SAPPER && !p.duck && !p.y)
                 return CHARGE_HINT;
+            if (e.type == NEST && e.home < 2000 && e.cycle < 5 && !p.y && !p.duck)
+                return DUCK_HINT;
             if (e.type == NEST && p.throwing <= 0 && !p.duck &&
                 (game.hint == GRENADE_HINT || !(game.shown & (1u << GRENADE_HINT))))
                 return GRENADE_HINT;

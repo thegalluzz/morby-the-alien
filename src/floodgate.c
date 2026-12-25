@@ -41,7 +41,7 @@ int enemyHP(EnemyKind type)
                              [BURROWER] = 3, [IMMORTAL] = 6, [WASP] = 3,    [NEST] = 5,
                              [CREW] = 2,     [ROLLER] = 5,   [LASER] = 3,   [LOOKOUT] = 3,
                              [JETPACK] = 4,  [SAPPER] = 5,   [PIN] = 7,     [CARGO] = 1,
-                             [CARRIER] = 14, [DREDGER] = DREDGER_HP};
+                             [CARRIER] = 14, [DREDGER] = DREDGER_HP, [SENTINEL] = 86};
     return type >= WARDEN ? mission()->bossHP : hp[type];
 }
 
@@ -55,6 +55,8 @@ static void resetStage(Stage stage, int score, Mode mode)
                   .remaining = missions[stage].seconds,
                   .bombs = 3};
     const Mission *m = mission();
+    if (m->count > FOES || route()->count > MAX_SPANS)
+        TraceLog(LOG_FATAL, "Mission exceeds available actors or spans");
     if (mode == PRACTICE)
         game.crates[0] = (Crate){350, 3};
     else
@@ -80,12 +82,12 @@ static void resetStage(Stage stage, int score, Mode mode)
                                    .hp = spawn.wave ? 0 : enemyHP(type),
                                    .open = doorway(spawn.tactic) && !spawn.wave ? ENTRY_TIME : 0,
                                    .fire = stage == FLOODGATE && i == 0 ? 5
-                                           : type == DREDGER ? 1.65f
+                                           : type == DREDGER || type == SENTINEL ? 1.65f
                                            : spawn.tactic == WINDOW ? 1.28f
                                            : spawn.tactic == VAULT ? .72f
                                            : spawn.tactic == OUTFALL ? 1.17f
                                            : spawn.tactic == DOOR ? 1.04f + .06f * (x % 7)
-                                           : type == NEST ? (stage == FLOODGATE && x < 2000 ? 3.65f : 2.45f)
+                                           : type == NEST ? (stage == FLOODGATE && x < 2000 ? .82f : 2.45f)
                                            : type == DRONE && stage == FLOODGATE && x < 6000 ? 2.1f
                                            : type == CREW ? 4.1f
                                            : type == ROLLER ? .98f
@@ -131,9 +133,11 @@ float objective(void)
         if (game.parts[i].dropped && !game.parts[i].taken)
             return game.parts[i].x;
     if (game.stage == FLOODGATE && !game.parts[0].taken)
-        return gates[INTAKE].x;
+        return route()->gates[INTAKE].x;
     if (game.stage == FLOODGATE && !game.parts[1].taken)
-        return gates[PUMP_ROOM].x;
+        return route()->gates[PUMP_ROOM].x;
+    if (game.stage == STARBASE && game.relays < 2)
+        return route()->gates[game.relays ? 3 : 0].x;
     for (int i = 0; i < mission()->count; i++)
         if (game.foes[i].hp > 0 && (game.foes[i].part || game.foes[i].type == RELAY))
             return game.foes[i].x;
@@ -194,8 +198,8 @@ float center(Enemy e)
         return e.y + 12;
     if (flying(e.type) || e.type == LASER || e.type == CARGO || e.type == CARRIER)
         return e.y;
-    if (e.type == DREDGER)
-        return 34;
+    if (e.type == DREDGER || e.type == SENTINEL)
+        return e.y + 34;
     if (e.type == ROLLER)
         return e.y + 10;
     if (beast(e.type))
@@ -216,7 +220,7 @@ void strike(Enemy *e, int amount)
         tell("SHIELD ACTIVE   DESTROY BOTH RELAYS");
         return;
     }
-    if ((e->type >= WARDEN || e->type == DREDGER) && e->open > 0)
+    if ((e->type >= WARDEN || e->type == DREDGER || e->type == SENTINEL) && e->open > 0)
         amount += (amount + 1) / 2;
     e->hp -= amount;
     e->flash = .042f;
@@ -228,7 +232,7 @@ void strike(Enemy *e, int amount)
         return;
     }
     bool chief = e->type >= WARDEN;
-    game.score += chief ? 5000 : e->type == DREDGER ? 2000 : e->type == CARRIER ? 900 :
+    game.score += chief ? 5000 : e->type == DREDGER || e->type == SENTINEL ? 2000 : e->type == CARRIER ? 900 :
                   flying(e->type) ? 450 : 300;
     if (e->type == CARGO)
     {
@@ -243,13 +247,13 @@ void strike(Enemy *e, int amount)
     }
     else
         blast(e->x, y, chief || e->type == DREDGER || e->type == CARRIER);
-    if (e->type == DREDGER || e->type == CARRIER)
+    if (e->type == DREDGER || e->type == CARRIER || e->type == SENTINEL)
     {
         blast(e->x - 30, y - 10, false);
         blast(e->x + 29, y + 9, false);
         if (e->type == CARRIER && !e->cycle)
             tell("TRANSPORT DOWN   DROP CANCELLED");
-        if (e->type == DREDGER)
+        if (e->type == DREDGER || e->type == SENTINEL)
             for (int i = 0; i < SHOTS; i++)
                 if (hostile(game.shots[i].kind))
                     game.shots[i].live = false;
@@ -344,7 +348,7 @@ static void moveHero(Input in, float dt)
     p->x = limit(p->x + speed * dt, 20, mission()->exitX + 27);
     if (boss()->hp > 0)
         p->x = fminf(p->x, boss()->x - 54);
-    if (game.stage == FLOODGATE && game.mode == PLAY)
+    if (game.mode == PLAY)
         limitCrossing(p);
     p->vy -= 537 * dt;
     float y = p->y + p->vy * dt;
@@ -438,6 +442,15 @@ static void bossAttack(Enemy *e, float aim)
     e->cycle++;
     bool fast = e->hp < mission()->bossHP / 3;
     e->fire = fast ? 1.65f : 2.12f;
+    // Commit to the new sequence between attacks, never during a warning.
+    if (fast && e->type == WARDEN && !e->phase)
+    {
+        e->phase = 1;
+        e->cycle = 0;
+        cue(BOSS_CALL);
+    }
+    if (fast && (e->type == WARDEN || e->type == OVERLORD))
+        e->fire -= .16f;
     switch (attack)
     {
     case AFTERSHOCK:
@@ -575,6 +588,40 @@ static void dive(Enemy *e, Pilot p, float dt)
         e->fire = 1.65f;
 }
 
+// The hangar guard changes firing floors on each pass. Lock its height
+// before the warning, and expose the reactor after landing.
+static void sentinel(Enemy *e, float dt)
+{
+    e->open -= dt;
+    e->x = e->home - 45 * (1 + sinf((game.crossing.elapsed - ENTRY_TIME) * 1.65f));
+    float u = limit((e->fire - .9f) / .86f, 0, 1);
+    e->y = !e->cycle ? 0 : 81 * (e->cycle % 2 ? 1 - u : u);
+    if (e->fire < .85f && e->fire + dt >= .85f)
+        cueAt(LOCK_ON, e->x);
+    if (e->fire > 0)
+        return;
+    if (e->cycle % 2)
+    {
+        volley(e, atan2f(game.hero.y + 21 - center(*e), fabsf(game.hero.x - e->x)), 174, 1);
+        if (e->hp <= enemyHP(SENTINEL) / 2)
+        {
+            shoot(game.hero.x, 1, 0, 0, COLUMN);
+            cueAt(TRACTOR, e->x);
+        }
+    }
+    else if (e->cycle % 4)
+        highBeam(e);
+    else
+    {
+        shoot(e->x - 28, 10, -208, 0, SHOCK);
+        cueAt(IMPACT, e->x);
+    }
+    if (!e->y)
+        e->open = .92f;
+    e->fire = e->hp < 40 ? 1.95f : 2.4f;
+    e->cycle++;
+}
+
 static void enemies(float dt)
 {
     Pilot p = game.hero;
@@ -636,6 +683,18 @@ static void enemies(float dt)
         {
             moveDredger(e, dt);
             continue;
+        }
+        if (e->type == SENTINEL)
+        {
+            sentinel(e, dt);
+            continue;
+        }
+        if (e->tactic == MOTORCADE)
+        {
+            float t = game.crossing.elapsed - ENTRY_TIME;
+            e->x = e->home + 122 * fmaxf(0, 1 - t * 1.55f) + 52 * sinf(1.9f * t);
+            if (t < .67f)
+                continue;
         }
         if (e->tactic == FAST_ROPE)
             e->rush -= dt;
@@ -735,7 +794,8 @@ static void enemies(float dt)
             {
                 shoot(e->x + 20 * e->dir, 33, e->dir * 239, 0, BEAM);
                 e->recoil = .1f;
-                e->fire = ++e->cycle % 5 ? .155f : 1.65f;
+                bool trainingBurst = game.stage == FLOODGATE && e->home < 2000;
+                e->fire = ++e->cycle % 5 ? .155f : trainingBurst ? 2.6f : 1.65f;
                 cueAt(RIFLE, e->x);
             }
             else if (e->type == ROLLER)
@@ -877,9 +937,9 @@ void tick(Input in, float dt)
         enter(LOST);
         return;
     }
-    if (game.stage == FLOODGATE)
-        updateCrossing(dt);
+    updateCrossing(dt);
     moveHero(in, dt);
+    updateSpans(dt);
     if (game.stage == INFERNO)
         for (int i = 0; i < VENTS; i++)
         {
@@ -894,8 +954,19 @@ void tick(Input in, float dt)
             if (phase >= 3 && fabsf(game.hero.x - x) < 18 && game.hero.y < 45)
                 hurt();
         }
-    if (game.stage == STARBASE && boss()->hp <= 0 && (int)t != (int)(t - dt))
-        blast(game.hero.x + GetRandomValue(-110, 200), GetRandomValue(65, 150), false);
+    if (game.stage == STARBASE && boss()->hp <= 0)
+    {
+        if ((int)t != (int)(t - dt))
+            blast(game.hero.x + GetRandomValue(-110, 200), GetRandomValue(65, 150), false);
+        // A breach is marked a second before it erupts. Keep moving to
+        // outrun it, or use the upper decks to escape the debris below.
+        if ((int)(game.remaining / 2) != (int)((game.remaining + dt) / 2))
+        {
+            shoot(game.hero.x + 42, 1, 0, 0, COLUMN);
+            shoot(game.hero.x + 195, 205, 0, -25, SHELL);
+            cue(LOCK_ON);
+        }
+    }
     enemies(dt);
     projectiles(dt);
     if (game.mode == LOST)

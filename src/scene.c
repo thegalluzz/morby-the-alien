@@ -86,7 +86,8 @@ void loadScene(void)
     loadCast("assets/starbase.bin", PRISON, COCKPIT);
     loadCast("assets/cinema.bin", COCKPIT, CHAINGUN);
     loadCast("assets/arsenal.bin", CHAINGUN, CATWALK);
-    loadCast("assets/sluice.bin", CATWALK, MESH_COUNT);
+    loadCast("assets/sluice.bin", CATWALK, BALCONY);
+    loadCast("assets/levels.bin", BALCONY, MESH_COUNT);
     loadUI();
     const char *files[] = {"assets/marsh.png", "assets/starbase.png", "assets/boneyard.png",
                            "assets/inferno.png"};
@@ -301,6 +302,17 @@ static void enemy(Enemy e)
         model(e.type == SNAPPER ? GATOR : SANDJAW, x, y, 0, e.dir, 1,
               e.y ? .24f * cosf(e.fire * 4.62f) : .03f * run, .35f, 1.19f, hit);
     }
+    else if (e.type == SENTINEL)
+    {
+        model(SENTINEL_BODY, x, e.y + 34, 0, e.dir, 1, .035f * sinf(6 * t), .32f, 1.24f, hit);
+        model(CANNON, x + e.dir * 27, e.y + 30, 21, -e.dir * .65f, .7f,
+              atan2f(e.y - game.hero.y, fabsf(x - game.hero.x)), .32f, 1.2f, hit);
+    }
+    else if (e.tactic == MOTORCADE)
+    {
+        model(GUN_TRUCK, x - 9, 0, 0, 1, 1, 0, .61f, 1.28f, hit);
+        model(HOWITZER, x, 20, -3, e.dir, .75f - fmaxf(0, e.recoil), 0, .42f, 1.18f, hit);
+    }
     else if (e.type == MORTAR)
         model(HOWITZER, x, 0, 1, e.dir, 1 - fmaxf(0, e.recoil), 0, .42f, 1.18f, hit);
     else if (e.type == CRAWLER)
@@ -311,8 +323,8 @@ static void enemy(Enemy e)
     }
     else if (e.type == RELAY)
     {
-        model(GANTRY, x, 1, 0, 1, .56f, 0, .62f, .81f, hit);
-        model(DRIVE, x, 26, 17, 1.4f, 1.4f, t * .63f, .2f, 1.4f, hit);
+        model(GANTRY, x, e.y + 1, 0, 1, .56f, 0, .62f, .81f, hit);
+        model(DRIVE, x, e.y + 26, 17, 1.4f, 1.4f, t * .63f, .2f, 1.4f, hit);
     }
     else if (e.type == WARDEN)
     {
@@ -472,7 +484,8 @@ static void galleries(void)
             }
         }
         int x = s.x, y = s.drop;
-        model(GALLERY, x, y + 7, -39, 1, 1, 0, .58f, .96f, false);
+        int frame = game.stage == FLOODGATE ? GALLERY : CELL_WINDOW + game.stage - STARBASE;
+        model(frame, x, y + 7, -39, 1, 1, 0, .58f, .96f, false);
         if (open < ENTRY_TIME)
         {
             float u = limit((open - .26f) / (ENTRY_TIME - .26f), 0, 1);
@@ -504,6 +517,12 @@ static void unfoldDefenses(void)
             continue;
         if (s.type == DREDGER)
             drawDredger(game.foes[i], -83 * (1 - u), -50 * (1 - u));
+        else if (s.type == SENTINEL)
+            model(SENTINEL_BODY, s.x - 45, 34 + 240 * (1 - u), 0, -1, 1, 0, .32f, 1.24f, false);
+        else if (s.type == LASER)
+            model(WINCH, s.x, 123 + 144 * (1 - u), 0, 1, 1, 0, .38f, 1, false);
+        else if (s.type == RELAY)
+            model(DRIVE, s.x, s.drop + 26, 17, u * 1.4f, u * 1.4f, u * PI, .2f, 1.4f, false);
         else if (s.type == NEST)
             model(PILLBOX, s.x, -54 * (1 - u), -33 * (1 - u), 1, 1, 0, .66f, 1.1f, false);
         else if (s.type == CARGO)
@@ -527,37 +546,48 @@ static void pumpWorks(void)
         model(PUMP_HOUSE, x, 14, -69, side, 1, 0, .66f, .74f, false);
         model(IMPELLER, x - 18 * side, 88, -61, 1.21f, 1.21f, side * game.time * 2, .4f, .93f, false);
     }
+}
+
+static void structures(void)
+{
     if (game.mode == PRACTICE || game.mode == TRAINED || (game.mode == PAUSE && game.beforePause == PRACTICE))
         return;
     galleries();
     unfoldDefenses();
     for (int i = 0; i < GATE_COUNT; i++)
     {
-        int x = gates[i].x;
+        int x = route()->gates[i].x;
         if (x < cam - 42 || x > cam + WIDTH + 42)
             continue;
         float u = i < game.crossing.gate ? 1 : i > game.crossing.gate ? 0 : game.crossing.lift / LIFT_TIME;
         model(LIFT, x, 2, -13, 1, 1, 0, .54f, 1.08f, false);
         model(SHUTTER_GATE, x, 158 * u * u * (3 - 2 * u), -18, 1, 1, 0, .43f, 1.09f, false);
     }
-    for (int i = 0; i < walkwayCount; i++)
+    for (int i = 0; i < route()->count; i++)
     {
-        Walkway w = walkways[i];
+        Walkway w = route()->spans[i];
         if (w.left > cam + WIDTH + 16 || w.right < cam - 16)
             continue;
-        float mid = (w.left + w.right) / 2.f, half = mid - w.left;
+        float half = spanWidth(i) * (w.right - w.left) / 2.f, mid = w.right - half;
+        if (half < .5f)
+            continue;
         float height = deckHeight(w, game.time);
         for (int s = -1; s <= 1; s += 2)
         {
             float x = mid + s * half * .5f;
-            if (w.travel)
+            if (game.stage == BONEYARD && w.travel)
+                model(GRAB, x, height + 99, -32, .44f * s, .88f, 0, .4f, 1, false);
+            else if (w.travel)
             {
                 model(LIFT_ROD, x, 4, -19, s, (height - 6) / 50, 0, .28f, 1.1f, false);
                 model(LIFT_BASE, x, 4, -16, s, 1, 0, .53f, 1, false);
             }
-            else
+            else if (w.kind == SOLID_SPAN)
                 model(TRESTLE, x, 3, -19, s, height / 54, 0, .55f, .79f, false);
-            model(CATWALK, x, height, 0, half / 96, 1, 0, .31f, 1.06f, false);
+            int deck = game.stage == FLOODGATE ? CATWALK : BALCONY + game.stage - STARBASE;
+            bool cracking = game.collapse[i] > 0;
+            model(deck, x, height, 0, half / 96, 1, cracking ? .035f * sinf(60 * game.time) : 0,
+                  .31f, 1.06f, cracking && (int)(game.time * 12) % 2);
         }
     }
 }
@@ -621,6 +651,7 @@ static void industrial(void)
     beginModels();
     landmarks();
     pumpWorks();
+    structures();
     for (int i = first; i <= first + 6; i++)
         model(overWater(i) ? TRUSS : ROAD0 + i % 3, i * 96 + 48, 0, 0, 1, 1, 0, 1.15f, .88f, false);
     for (int i = (int)(cam * .82f) / 93; i < (int)(cam * .82f) / 93 + 8; i++)
@@ -634,11 +665,15 @@ static void industrial(void)
         model(FERN, x + 20, 4, -24, -1, .49f + i % 4 * .25f, 0, .7f, .84f, false);
     }
     endModels();
+}
+
+static void machinerySignals(void)
+{
     // Opening the spillway sends runoff down the face of the dam.
     // It sits behind the outlined cast, including the actual surge.
     for (int i = 0; i < GATE_COUNT; i++)
     {
-        int x = gates[i].x - cam;
+        int x = route()->gates[i].x - cam;
         if (x < -50 || x > 562)
             continue;
         bool clear = game.crossing.gate > i;
@@ -665,7 +700,7 @@ static void industrial(void)
             DrawCircle(lampX, lampY, 8, Fade(lamp, .24f + .11f * sinf(game.time * 14)));
             DrawCircle(lampX, lampY, 4, lamp);
             DrawCircle(lampX, lampY - 1, 2, CREAM);
-            if (!clear && !lifting)
+            if (game.stage != FLOODGATE || (!clear && !lifting))
                 continue;
             for (int j = 0; j < 11; j++)
             {
@@ -715,6 +750,7 @@ static void terrain(void)
     if (zone == FLOODGATE)
     {
         industrial();
+        machinerySignals();
         return;
     }
     float t = game.time;
@@ -752,6 +788,7 @@ static void terrain(void)
     }
     beginModels();
     landmarks();
+    structures();
     int road = station ? DECK : desert ? DUNES : BASALT;
     for (int i = (int)cam / 96; i < cam / 96 + 6; i++)
         model(road, i * 96 + 48, 0, 0, 1, 1, 0, .92f, 1, false);
@@ -763,6 +800,53 @@ static void terrain(void)
             model(GANTRY, x + 83, 5, -45, 1, .28f, 0, .5f, .66f, false);
     }
     endModels();
+    machinerySignals();
+    for (int i = 0; i < route()->count; i++)
+    {
+        Walkway w = route()->spans[i];
+        if (w.right < cam || w.left > cam + WIDTH)
+            continue;
+        int y = FLOOR_Y - deckHeight(w, game.time) - bump;
+        if (desert && w.travel)
+            for (int j = 1; j <= 3; j += 2)
+            {
+                int x = w.left + (w.right - w.left) * j / 4 - cam;
+                DrawRectangle(x, 0, 3, y, INK);
+                DrawRectangle(x + 1, 0, 1, y, GRAY);
+            }
+        if (w.kind == FRAGILE && spanWidth(i))
+        {
+            int x = (w.left + w.right) / 2 - cam;
+            label(game.collapse[i] ? "JUMP!" : "!", x, y + 5, 1, game.collapse[i] ? CREAM : AMBER, true);
+        }
+        if (w.kind == RETRACTING)
+            label(">>", w.right - cam - 12, y + 4, 1, AMBER, true);
+    }
+    const Gate *gate = nextGate();
+    if (gate && gate->battle == MAGMA && game.crossing.wave && !game.crossing.lift)
+    {
+        float rise = lavaHeight();
+        for (int x = 0; x < GATE_FRAME; x += 4)
+        {
+            int y = FLOOR_Y + 4 - rise - 3 * sinf(x * .1f + 8 * t) - bump;
+            int heat = 2 + sinf(x * .17f + 6 * t) + sinf(x * .06f - 9 * t);
+            DrawRectangle(x, y, 4, 18 + rise, (Color){97, 27, 38, 255});
+            DrawRectangle(x, y, 4, 10 + heat * 2, (Color){195, 43, 21, 255});
+            DrawRectangle(x, y, 4, 4 + heat, ORANGE);
+            DrawRectangle(x, y, 4, 2, heat > 2 ? CREAM : AMBER);
+            for (int j = 0; j < 3; j++)
+            {
+                float glow = sinf(x * .085f + 13 * j + t * (4 + j));
+                if (glow > .2f)
+                    DrawRectangle(x, y + 10 + j * 7 + 4 * glow, 4, 2, Fade(ORANGE, glow * .85f));
+            }
+            if (rise && !(x % 28))
+            {
+                float age = fmodf(t * 2 + x * .37f, 1);
+                DrawCircle(x - age * 10, y - age * 26, 2 - age, Fade(AMBER, 1 - age));
+            }
+        }
+    }
 }
 
 static void part(int id, float x, float y, float z, float size, float angle)
@@ -919,6 +1003,23 @@ static void warning(Enemy e)
     if (e.type >= WARDEN)
     {
         bossSignals(e);
+        return;
+    }
+    if (e.type == SENTINEL)
+    {
+        int y = FLOOR_Y - e.y - 28 - bump;
+        if (e.open > 0)
+            DrawCircle(x, y - 3, 7 + sinf(game.time * 24), AMBER);
+        if (e.fire < .85f)
+        {
+            bool high = e.cycle % 4 == 2;
+            const char *move = e.cycle % 2 ? (e.hp <= enemyHP(SENTINEL) / 2 ? "MOVE!" : "BURST")
+                                          : high ? "CROUCH" : "JUMP";
+            label(move, x, y - 48, 1, AMBER, true);
+            if (!(e.cycle % 2))
+                for (int j = x - 42; j > 0; j -= 11)
+                    DrawRectangle(j, FLOOR_Y - (high ? 33 : 10), 7, 2, RED);
+        }
         return;
     }
     if (e.type == PIN)
@@ -1288,6 +1389,14 @@ static void weaponEffects(void)
 static void effects(void)
 {
     float t = game.scene;
+    float lava = lavaHeight();
+    if (lava > 0)
+        for (int x = 0; x < GATE_FRAME; x += 4)
+        {
+            int y = FLOOR_Y + 4 - lava - 3 * sinf(x * .1f + 8 * game.time) - bump;
+            DrawRectangle(x, y, 4, lava + 1, Fade(ORANGE, .32f));
+            DrawRectangle(x, y, 4, 2, Fade(AMBER, .6f));
+        }
     if (game.stage == FLOODGATE && game.mode != POWERED && cam > mission()->exitX - 570)
         smoke(mission()->exitX - 25, 37, game.mode == REPAIR ? 1 - t / 3 : 1);
     if (game.mode == PLAY || game.mode == PRACTICE)

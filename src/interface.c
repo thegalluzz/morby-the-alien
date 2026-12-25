@@ -823,8 +823,8 @@ static int promptPad(void)
 // between the message and the player's thumbs on small screens.
 static int promptY(int width)
 {
-    bool below = game.stage == FLOODGATE && (game.crossing.wave || game.crossing.go || game.hero.onDeck ||
-                                             game.hint == WINDOW_HINT || game.hint == CARGO_HINT);
+    bool below = game.crossing.wave || game.crossing.go || game.hero.onDeck ||
+                 game.hint == WINDOW_HINT || game.hint == CARGO_HINT;
     return below && (!touch || width <= 226) ? 248 : 62;
 }
 
@@ -920,11 +920,29 @@ static void crossingStatus(void)
     const char *text;
     if (g->part && game.parts[g->part - 1].dropped && !game.parts[g->part - 1].taken)
         text = TextFormat("RECOVER THE %s", partNames[g->part - 1]);
-    else if (c.gate == SPILLWAY || c.gate == OUTER_WALL)
+    else if (g->battle == SLUICE)
         text = TextFormat("%s   BREAK THE PINS   %d/2", g->name,
                           c.elapsed < ENTRY_TIME && c.wave == g->firstWave ? 0 : 2 - pinsLeft());
-    else if (c.gate == PUMP_ROOM)
+    else if (game.stage == FLOODGATE && c.gate == PUMP_ROOM)
         text = "PUMP ROOM   /   DREDGER";
+    else if (g->battle == SECURITY && c.wave == g->lastWave)
+    {
+        int hp = enemyHP(SENTINEL);
+        for (int i = 0; i < mission()->count; i++)
+            if (game.foes[i].type == SENTINEL)
+                hp = game.foes[i].hp;
+        label("HANGAR   /   SENTINEL", 256, 39, 1, CREAM, true);
+        bar(199, 50, 114, c.elapsed < ENTRY_TIME ? 1 : (float)hp / enemyHP(SENTINEL));
+        return;
+    }
+    else if (g->battle == SIEGE && c.wave == g->lastWave && (pinsLeft() || c.elapsed < ENTRY_TIME))
+        text = TextFormat("%s   BREAK BOTH LOCKS", g->name);
+    else if (g->battle == COOLANT && c.wave == g->lastWave && game.relays < (c.gate ? 2 : 1))
+        text = c.gate ? "HIT THE UPPER RELAY" : "DESTROY THE RELAY";
+    else if (g->battle == EMITTERS && c.wave == g->firstWave)
+        text = "BREAK THE LASERS AND CLEAR THE GUARDS";
+    else if (g->battle == MAGMA && fmodf(c.elapsed, 3.8f) > 1.6f)
+        text = "LAVA RISING   GET ABOVE THE FLOOR";
     else if (transportWave())
     {
         // Keep the carrier, its propellers and the descent clear of text.
@@ -963,7 +981,7 @@ static void status(void)
         label(mission()->boss, 256, 39, 1, CREAM, true);
         bar(199, 50, 114, (float)boss()->hp / mission()->bossHP);
     }
-    else if (game.stage == FLOODGATE)
+    else
         crossingStatus();
     // Keep notices above the carrier instructions between the touch pads.
     if (game.notice > 0)

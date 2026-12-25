@@ -105,6 +105,15 @@ typedef enum
     TRUSS,
     LIFT_ROD,
     LIFT_BASE,
+    // levels.bin
+    BALCONY,
+    FREIGHT,
+    RAMPART,
+    SENTINEL_BODY,
+    GUN_TRUCK,
+    CELL_WINDOW,
+    WRECK_WINDOW,
+    BASTION_WINDOW,
     MESH_COUNT
 } ModelId;
 
