@@ -256,10 +256,6 @@ void strike(Enemy *e, int amount)
         blast(e->x + 29, y + 9, false);
         if (e->type == CARRIER && !e->cycle)
             tell("TRANSPORT DOWN   DROP CANCELLED");
-        if (e->type == DREDGER || e->type == SENTINEL)
-            for (int i = 0; i < SHOTS; i++)
-                if (hostile(game.shots[i].kind))
-                    game.shots[i].live = false;
     }
     if (e->part)
         game.parts[e->part - 1] = (Part){e->x, y, 74, true, false};
@@ -270,10 +266,8 @@ void strike(Enemy *e, int amount)
     }
     if (chief)
     {
+        // Cancel only attacks still waiting to fire. Live shots finish normally.
         game.follow.left = 0;
-        for (int i = 0; i < SHOTS; i++)
-            if (hostile(game.shots[i].kind))
-                game.shots[i].live = false;
         static const char *messages[] = {"WARDEN DOWN", "MELTDOWN   RUN TO THE POD",
                                          "FLIGHT LOG SECURED   TAKE THE FREIGHTER",
                                          "BOUNTY CONFIRMED   TAKE THE SHIP"};

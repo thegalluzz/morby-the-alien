@@ -455,7 +455,7 @@ static void checkDredger(void)
     clearWave();
     tick((Input){0}, step);
     assert(game.parts[1].dropped && !game.parts[2].dropped && !game.crossing.lift);
-    assert(!liveShots(SURGE) && boss()->type == WARDEN && boss()->hp == 160);
+    assert(liveShots(SURGE) == 1 && boss()->type == WARDEN && boss()->hp == 160);
     enter(LOST);
     assert(!canRetryBoss());
 }
@@ -592,9 +592,13 @@ static void checkHangar(void)
     }
     assert(game.hero.onDeck && game.hero.y == 104 && game.gear == ARC_GUN);
     assert(boss()->type == JAILOR && boss()->hp == mission()->bossHP);
+    for (int i = 0; i < 90 && !liveShots(SHOCK); i++)
+        tick((Input){0}, step);
+    assert(liveShots(SHOCK) == 1);
     clearWave();
     tick((Input){0}, step);
     assert(game.crossing.lift && game.relays == 2 && game.remaining > 15);
+    assert(liveShots(SHOCK) == 1);
     enter(LOST);
     assert(!canRetryBoss());
 }
@@ -840,6 +844,21 @@ static void setUpAttack(Stage stage, Attack attack)
 
 static void checkBossAttacks(void)
 {
+    // Killing the Warden mid-volley must not erase his rounds or another
+    // shooter's bullet. Duck under the beams, then take the low shot.
+    setUpAttack(FLOODGATE, SIGHT);
+    Shot *round = shoot(game.hero.x + 180, 15, -100, 0, HOT);
+    assert(round && liveShots(BEAM) == 4);
+    strike(boss(), boss()->hp);
+    assert(round->live && liveShots(BEAM) == 4);
+    float x = round->x;
+    for (int i = 0; i < 180; i++)
+        tick((Input){.duck = true}, step);
+    assert(round->live && round->x < x && game.hero.hp == ARMOR);
+    for (int i = 0; i < 120; i++)
+        tick((Input){0}, step);
+    assert(!round->live && game.hero.hp == ARMOR - 1 && !liveShots(BEAM));
+
     setUpAttack(FLOODGATE, AFTERSHOCK);
     assert(liveShots(SHOCK) == 1 && !liveShots(BEAM));
     game.mode = PAUSE;
@@ -869,12 +888,17 @@ static void checkBossAttacks(void)
         tick((Input){.dir = 1}, step);
     assert(liveShots(SHELL) == 3 && game.follow.left == 1);
     strike(boss(), boss()->hp);
-    assert(!game.follow.left && !liveShots(SHELL));
+    assert(!game.follow.left && liveShots(SHELL) == 3);
+    for (int i = 0; i < 120; i++)
+        tick((Input){0}, step);
+    assert(!liveShots(SHELL) && game.hero.hp == ARMOR - 1);
 
     setUpAttack(INFERNO, STORM);
     assert(liveShots(COLUMN) && !liveShots(HOT));
     for (int i = 0; i < 80; i++)
         tick((Input){.dir = -1}, step);
+    assert(liveShots(COLUMN) && liveShots(HOT) == 3);
+    strike(boss(), boss()->hp);
     assert(liveShots(COLUMN) && liveShots(HOT) == 3);
 }
 
