@@ -121,7 +121,12 @@ static void deploy(int wave, bool ropes)
         Enemy *e = &game.foes[i];
         e->hp = enemyHP(e->type);
         if (e->type == DREDGER)
+        {
             cueAt(ENGINE, e->x);
+            game.shake = 3;
+            spray(e->x - 37, 4, 8, CHIP);
+            spray(e->x + 37, 4, 8, CHIP);
+        }
         else if (e->type == CARRIER)
             cueAt(FLYBY, e->x);
         else if (doorway(e->tactic))

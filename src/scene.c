@@ -224,6 +224,15 @@ static ModelId uniform(EnemyKind kind)
     return kind == MARINE ? TROOPER : kind == RIFLEMAN || kind == LOOKOUT ? SNIPER : kind == IMMORTAL ? ELITE : RAIDER;
 }
 
+static void drawDredger(Enemy e, float rise, float z)
+{
+    bool hit = e.flash > 0;
+    float angle = e.cycle % 3 == 1 ? -barrelAngle(&e) : 0;
+    model(DREDGER_HULL, e.x, rise, z, 1, 1, 0, .5f, 1.21f, hit);
+    model(RAM, e.x - 24 + e.recoil * 31, 32 + rise, z + 20, 1, 1, angle, .38f, 1.17f, hit);
+    model(IMPELLER, e.x + 10, 38 + rise, z + 23, .86f, .86f, -game.time * 6, .2f, e.open > 0 ? 1.9f : 1, hit);
+}
+
 static void enemy(Enemy e)
 {
     float t = game.time, x = e.x;
@@ -251,13 +260,7 @@ static void enemy(Enemy e)
     else if (e.type == CARRIER)
         model(DROPSHIP, x, e.y, 0, 1, 1, .025f * sinf(t * 6), .38f, 1.26f, hit);
     else if (e.type == DREDGER)
-    {
-        float rise = sinf(t * 22);
-        float angle = e.cycle % 3 == 1 ? -barrelAngle(&e) : 0;
-        model(DREDGER_HULL, x, rise, 0, 1, 1, 0, .5f, 1.21f, hit);
-        model(RAM, x - 24 + e.recoil * 31, 32 + rise, 20, 1, 1, angle, .38f, 1.17f, hit);
-        model(IMPELLER, x + 10, 38 + rise, 23, .86f, .86f, -t * 6, .2f, e.open > 0 ? 1.9f : 1, hit);
-    }
+        drawDredger(e, sinf(t * 22), 0);
     else if (e.type == NEST)
         model(PILLBOX, x, 0, 0, -e.dir, 1 - .5f * fmaxf(0, e.recoil), 0, .66f, 1.18f, hit);
     else if (e.tactic == OUTFALL)
@@ -455,6 +458,36 @@ static void galleries(void)
     }
 }
 
+// Machinery rises behind the road or lowers from a hoist while the
+// shutters are opening. Only deployed targets move to the outlined cast.
+static float arrival(void)
+{
+    float t = limit(game.crossing.elapsed / ENTRY_TIME, 0, 1);
+    return t * t * (3 - 2 * t);
+}
+
+static void unfoldDefenses(void)
+{
+    Crossing c = game.crossing;
+    if (!c.wave || c.elapsed >= ENTRY_TIME)
+        return;
+    float u = arrival();
+    for (int i = 0; i < mission()->count; i++)
+    {
+        Spawn s = mission()->wave[i];
+        if (s.wave != c.wave)
+            continue;
+        if (s.type == DREDGER)
+            drawDredger(game.foes[i], -83 * (1 - u), -50 * (1 - u));
+        else if (s.type == NEST)
+            model(PILLBOX, s.x, -54 * (1 - u), -33 * (1 - u), 1, 1, 0, .66f, 1.1f, false);
+        else if (s.type == CARGO)
+            model(DEMO_PACK, s.x, s.drop + 172 * (1 - u), 3, 1, 1, 0, .4f, 1.2f, false);
+        else if (s.type == PIN)
+            model(SHEAR_PIN, s.x + 26 * (1 - u), center(game.foes[i]), 4, u, 1, 0, .42f, .9f, false);
+    }
+}
+
 static void pumpWorks(void)
 {
     // The intake buildings turn more slowly than the playable galleries.
@@ -472,6 +505,7 @@ static void pumpWorks(void)
     if (game.mode == PRACTICE || game.mode == TRAINED || (game.mode == PAUSE && game.beforePause == PRACTICE))
         return;
     galleries();
+    unfoldDefenses();
     for (int i = 0; i < GATE_COUNT; i++)
     {
         int x = gates[i].x;
@@ -625,12 +659,18 @@ static void industrial(void)
         int x = s.x - cam;
         if (x < -44 || x > 556)
             continue;
-        if (s.type == CARGO && game.foes[i].hp > 0)
+        bool lowering = s.wave && s.wave == game.crossing.wave && game.crossing.elapsed < ENTRY_TIME;
+        if (s.type == CARGO && (game.foes[i].hp > 0 || lowering))
         {
+            int end = FLOOR_Y - s.drop - 14 - bump;
+            if (lowering)
+                end -= 172 * (1 - arrival());
+            if (end <= 0)
+                continue;
             for (int side = -1; side <= 1; side += 2)
             {
-                DrawRectangle(x + side * 13, 0, 3, FLOOR_Y - s.drop - 14, INK);
-                DrawRectangle(x + side * 13 + 1, 0, 1, FLOOR_Y - s.drop - 14, GRAY);
+                DrawRectangle(x + side * 13, 0, 3, end, INK);
+                DrawRectangle(x + side * 13 + 1, 0, 1, end, GRAY);
             }
         }
         if (!doorway(s.tactic) || (s.wave && game.crossing.wave != s.wave))
