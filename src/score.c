@@ -15,6 +15,12 @@ static const Chord changes[STAGES][8] = {
 
 int tempo(Arrangement song)
 {
+    if (song.soundtrack == MUSIC_HEAVY)
+    {
+        if (song.track == MENU) return 108;
+        if (song.track == RUN) return 148;
+        if (song.track == DUEL) return 172 + 6 * song.phase;
+    }
     if (song.soundtrack == MUSIC_ARCADE)
     {
         if (song.track == MENU) return 128;
@@ -170,6 +176,11 @@ void scoreStep(Arrangement song, int step)
         landscape(song.stage, bar, s);
     if (song.track == DUEL && !step)
         ambience(BOSS_CALL, .88f + song.stage * .08f, .34f, 0);
+    if (song.soundtrack == MUSIC_HEAVY)
+    {
+        heavyStep(song, bar, s);
+        return;
+    }
     if (song.soundtrack == MUSIC_ARCADE)
     {
         arcadeStep(song, bar, s);

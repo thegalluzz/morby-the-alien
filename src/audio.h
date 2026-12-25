@@ -32,7 +32,8 @@ void freeMixer(void);
 int tempo(Arrangement song);
 void scoreStep(Arrangement song, int step);
 void arcadeStep(Arrangement song, int bar, int s);
-// Bass and rhythm guitar are sampled at C2, other pitched instruments at C4.
+void heavyStep(Arrangement song, int bar, int s);
+// GRIT_BASS is sampled at C1, other bass and rhythm guitars at C2, leads at C4.
 void note(Cue id, int semitones, float level, float pan, float seconds);
 void ambience(Cue id, float pitch, float level, float pan);
 

@@ -18,7 +18,9 @@ static const float duration[SOUND_COUNT] = {
     [KNIFE] = .27f,      [SPIN] = .13f,      [DISCHARGE] = .36f,    [RAIL_SHOT] = .73f,
     [SCATTER_SHOT] = .54f, [ARM_UP] = .53f,
     [STOMP_KICK] = .43f, [MARCH_SNARE] = .42f, [CRASH] = 1.65f, [PICK_BASS] = 1.15f,
-    [HORN] = 2.4f, [POWER_CHORD] = 1.6f, [LEAD_GUITAR] = 2.6f
+    [HORN] = 2.4f, [POWER_CHORD] = 1.6f, [LEAD_GUITAR] = 2.6f,
+    [RIFF_LEFT] = 1.95f, [RIFF_RIGHT] = 1.95f, [GRIT_BASS] = 1.8f,
+    [STEEL_SNARE] = .5f, [FEEDBACK] = 3.2f, [BRAKE_DRUM] = .8f
 };
 
 static float wave(float cycles) { return sinf(2 * PI * cycles); }
@@ -30,8 +32,21 @@ static float bell(float t, float hz)
     return (wave(t * hz) + .43f * wave(t * hz * 2.01f) * expf(-8 * t)) * expf(-5.4f * t);
 }
 
-// Three simultaneous noise bands: a sharp transient, a midrange rasp and a
-// rumble. Keep the seed local so sound has no effect on simulation randomness.
+// Render two takes of a low-tuned rhythm guitar. Picked strings go sharp
+// briefly, then settle at slightly different rates on each side.
+static float riff(float t, float pick, bool right)
+{
+    float p = (right ? 65.23f : 65.59f) * t + .18f * rise(t, right ? 52 : 64);
+    float q = p * (right ? 1.501f : 1.497f) + (right ? .14f : .03f);
+    float bite = expf(-6 * t);
+    float strings = wave(p) + .77f * wave(q) + .54f * wave(2.003f * p) +
+                    .41f * wave(3.008f * q) + .26f * wave(5.012f * p) +
+                    bite * (.28f * wave(7.05f * p) + .19f * wave(9.03f * q));
+    float drive = tanhf(3.6f * strings + 1.9f * pick * expf(-80 * t));
+    return (drive + .44f * bite * wave(p)) * rise(t, 900) * expf(-1.45f * t);
+}
+
+// Keep the seed local so sound has no effect on simulation randomness.
 typedef struct
 {
     unsigned seed;
@@ -232,6 +247,24 @@ static float synth(Cue id, float t, float u, Noise *n)
         return (tanhf(2.1f * wave(p) + .84f * wave(2 * p) + .57f * wave(3 * p) +
                       .33f * wave(5 * p) + .2f * high * expf(-42 * t)) +
                 .36f * wave(2.005f * p)) * rise(t, 220) * expf(-1.17f * t);
+    case RIFF_LEFT:
+    case RIFF_RIGHT:
+        return riff(t, mid, id == RIFF_RIGHT);
+    case GRIT_BASS:
+        p = .125f * z + .08f * rise(t, 84);
+        return (wave(p) + .86f * tanhf(1.7f * wave(2 * p) + .8f * wave(3 * p) +
+                .44f * wave(5 * p) + .23f * wave(7 * p))) * expf(-1.6f * t);
+    case STEEL_SNARE:
+        p = 166 * t + .88f * rise(t, 110);
+        return tanhf(1.9f * wave(p) + .81f * wave(1.62f * p)) * expf(-18 * t) +
+               tanhf(1.45f * mid + .95f * high) * expf(-10 * t) * (1 - rise(t * t * t, 125));
+    case FEEDBACK:
+        p = z + .12f * wave(4.4f * t) - 2.2f * rise(t, 9);
+        return (wave(p) + .62f * wave(1.008f * p) + .5f * wave(2.002f * p) +
+                .36f * wave(3.014f * p)) * rise(t, 5) * expf(-.65f * t);
+    case BRAKE_DRUM:
+        return (.62f * wave(423 * t) + .68f * wave(713 * t) + .34f * wave(1354 * t) +
+                (wave(2507 * t) + mid + high) * expf(-48 * t)) * expf(-8 * t);
     default:
         return 0;
     }
@@ -244,11 +277,22 @@ void buildBank(Sample bank[SOUND_COUNT])
     {
         int frames = (int)(duration[id] * RATE);
         float *data = MemAlloc(frames * sizeof(float)), peak = .001f;
+        float bottom = 0, cone = 0, top = 0;
         for (int i = 0; i < frames; i++)
         {
             float t = (float)i / RATE;
             float fade = fminf(1, fminf(t * 1250, (duration[id] - t) * 24));
-            data[i] = synth(id, t, (float)i / frames, &n) * fade;
+            float value = synth(id, t, (float)i / frames, &n);
+            if (id == RIFF_LEFT || id == RIFF_RIGHT)
+            {
+                // Guitar cabinet: roll off the sub-bass and the harsh top
+                // of the clipped signal once, before storing the sample.
+                bottom += .018f * (value - bottom);
+                cone += .48f * (value - bottom - cone);
+                top += .48f * (cone - top);
+                value = top;
+            }
+            data[i] = value * fade;
             peak = fmaxf(peak, fabsf(data[i]));
         }
         for (int i = 0; i < frames; i++)

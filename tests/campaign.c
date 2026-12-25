@@ -26,14 +26,17 @@ static float mixLevel(int blocks)
 
 static void checkSoundtracks(void)
 {
-    assert(settings.soundtrack == MUSIC_ARCADE);
+    assert(settings.soundtrack == MUSIC_HEAVY);
+    assert(tempo((Arrangement){.track = MENU, .soundtrack = MUSIC_HEAVY}) == 108);
+    assert(tempo((Arrangement){.track = RUN, .soundtrack = MUSIC_HEAVY}) == 148);
+    assert(tempo((Arrangement){.track = DUEL, .soundtrack = MUSIC_HEAVY, .phase = 1}) == 178);
     assert(tempo((Arrangement){.track = MENU, .soundtrack = MUSIC_ARCADE}) == 128);
     assert(tempo((Arrangement){.track = RUN, .soundtrack = MUSIC_ARCADE}) == 156);
     assert(tempo((Arrangement){.track = DUEL, .soundtrack = MUSIC_ARCADE, .phase = 1}) == 186);
     assert(tempo((Arrangement){.track = RUN, .soundtrack = MUSIC_ORIGINAL}) == 126);
 
     // Let the last notes and stereo reflections decay before comparing
-    // the river bed with the two versions of the title music.
+    // the river bed with the three versions of the title music.
     settings.soundtrack = MUSIC_OFF;
     updateAudio();
     mixLevel(32);
@@ -47,8 +50,11 @@ static void checkSoundtracks(void)
     settings.soundtrack = MUSIC_ARCADE;
     updateAudio();
     float arcade = mixLevel(256);
-    printf("Title mix RMS: ambience %.3f, original %.3f, arcade %.3f\n", river, original, arcade);
-    assert(original > 2 * river && arcade > 2 * river);
+    settings.soundtrack = MUSIC_HEAVY;
+    updateAudio();
+    float heavy = mixLevel(256);
+    printf("Title mix RMS: ambience %.3f, original %.3f, arcade %.3f, heavy %.3f\n", river, original, arcade, heavy);
+    assert(original > 2 * river && arcade > 2 * river && heavy > 2 * river);
 }
 
 static void checkOpening(void)

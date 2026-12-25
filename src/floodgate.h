@@ -227,6 +227,12 @@ typedef enum
     HORN,
     POWER_CHORD,
     LEAD_GUITAR,
+    RIFF_LEFT,
+    RIFF_RIGHT,
+    GRIT_BASS,
+    STEEL_SNARE,
+    FEEDBACK,
+    BRAKE_DRUM,
     SOUND_COUNT
 } Cue;
 typedef struct
@@ -360,7 +366,7 @@ extern const char *gearNames[];
 Attack nextAttack(Enemy e);
 float grenadeRange(void);
 typedef enum { DISPLAY_AUTO, DISPLAY_ARCADE, DISPLAY_TV, DISPLAY_SHARP, DISPLAY_COUNT } DisplayMode;
-typedef enum { MUSIC_ARCADE, MUSIC_ORIGINAL, MUSIC_OFF, SOUNDTRACKS } Soundtrack;
+typedef enum { MUSIC_HEAVY, MUSIC_ARCADE, MUSIC_ORIGINAL, MUSIC_OFF, SOUNDTRACKS } Soundtrack;
 typedef struct
 {
     int volume;

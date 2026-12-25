@@ -76,7 +76,7 @@ static Arrangement arrangement(void)
     else if (mode == ESCAPED)
         track = PAYDAY;
     Soundtrack soundtrack = settings.soundtrack;
-    if (soundtrack == MUSIC_ARCADE && track != MENU &&
+    if ((soundtrack == MUSIC_HEAVY || soundtrack == MUSIC_ARCADE) && track != MENU &&
         !(game.stage == FLOODGATE && (track == RUN || track == DUEL)))
         soundtrack = MUSIC_ORIGINAL;
     return (Arrangement){track, game.stage, boss()->phase, paused, soundtrack};
@@ -133,6 +133,8 @@ void note(Cue id, int semitones, float level, float pan, float seconds)
     // Leave room for gunfire, and keep the title quieter than the mission.
     if (current.soundtrack == MUSIC_ARCADE)
         level *= current.track == MENU ? .76f : .89f;
+    else if (current.soundtrack == MUSIC_HEAVY)
+        level *= current.track == DUEL ? .98f : .85f;
     voice(id, exp2f(semitones / 12.f), level, pan, (int)(seconds * RATE), true);
 }
 
