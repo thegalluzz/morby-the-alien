@@ -37,7 +37,7 @@ make windows
 .\builds\windows\game.exe
 ```
 
-Run `make check` on Windows to test all four missions, combat moves, weapon pickups and boss retries.
+Run `make check` on Windows to test all four missions, catwalks, shutter battles, combat moves, pickups and boss retries.
 
 ## How to play
 
@@ -48,14 +48,16 @@ Press **Enter** on **New Game** to go straight from the opening cutscene into Fl
 | Move | **A/D** or **←/→** |
 | Jump | **Space** |
 | Aim up | **W** or **↑** |
-| Crouch or aim down in midair | **S** or **↓** |
+| Crouch or aim down | **S** or **↓** |
 | Fire | Hold **J**, or hold the left mouse button to aim and fire |
-| Slide kick | Hold **S** and tap **Space** on the ground |
+| Slide kick on the ground or drop through a catwalk | Hold **S** and tap **Space** |
 | Throw a grenade | **E** or right-click a target |
-| Roll a grenade or drop it in midair | Hold **S** and tap **E** |
+| Roll a grenade or drop it from above | Hold **S** and tap **E** |
 | Pause or resume | **P** or **Esc** |
 
-On touchscreens, drag **Fire** to aim and tap **Bomb** to throw. Hold **Duck** and tap **Jump** to slide or **Bomb** to roll or drop a grenade.
+On touchscreens, drag **Fire** to aim and tap **Bomb** to throw. Hold **Duck** and tap **Jump** to slide or drop through a catwalk, or **Bomb** to roll or drop a grenade.
+
+In Floodgate, jump onto the amber-edged catwalks and ride the lifts above the water. Hold **S** or **Duck** while firing to shoot down at enemies like [the Dredger](docs/dredger.png). At a shutter, check the objective under the timer.
 
 Hold fire near infantry to chain up to three knife strikes. Duck under diving raiders, jump over low bursts and shoot rolling charges to blast nearby enemies.
 
@@ -78,6 +80,6 @@ Press **V** at the main menu or while paused. Reloading or closing the game rese
 
 ## 3D models
 
-Blender files: [original models](assets/Floodgate.blend), [campaign cast](assets/Campaign.blend), [arsenal](assets/Arsenal.blend), [Starbase](assets/Starbase.blend) and [cinematic sets](assets/Cinema.blend).
+Blender files: [original models](assets/Floodgate.blend), [Floodgate machinery](assets/Sluice.blend), [campaign cast](assets/Campaign.blend), [arsenal](assets/Arsenal.blend), [Starbase](assets/Starbase.blend) and [cinematic sets](assets/Cinema.blend).
 
 ![Blender render of Morby, a guard, a drone, and the Warden](docs/models.png)
