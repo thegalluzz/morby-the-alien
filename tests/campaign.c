@@ -340,6 +340,145 @@ static void checkDredger(void)
     assert(!canRetryBoss());
 }
 
+static void checkRoutes(void)
+{
+    for (Stage stage = FLOODGATE; stage < STAGES; stage++)
+    {
+        assert(missions[stage].count <= FOES);
+        startStage(stage, 0);
+        const Route *r = route();
+        assert(r->count <= (int)(sizeof(game.collapse) / sizeof(*game.collapse)));
+        int lifts = 0, upper = 0, windows = 0;
+        for (int i = 0; i < r->count; i++)
+        {
+            Walkway w = r->spans[i];
+            assert(w.left < w.right && (!i || w.left > r->spans[i - 1].right + 8));
+            if (w.travel)
+                lifts++;
+            if (w.y > 68)
+            {
+                assert(i && w.left - r->spans[i - 1].right < 96);
+                upper++;
+            }
+        }
+        for (int i = 0; i < CRATES; i++)
+        {
+            Crate b = game.crates[i];
+            if (b.y)
+                assert(landingHeight(b.x, b.y + 1, b.y - 1, step) == b.y);
+        }
+        for (int i = 0; i < mission()->count; i++)
+        {
+            Spawn s = mission()->wave[i];
+            if (s.tactic == WINDOW || s.tactic == VAULT)
+            {
+                assert(landingHeight(s.x, s.drop + 1, s.drop - 1, step) == s.drop);
+                windows += s.x < 1000;
+            }
+            if (s.wave)
+            {
+                int g = 0;
+                while (g < GATE_COUNT && s.wave > r->gates[g].lastWave)
+                    g++;
+                assert(g < GATE_COUNT && s.wave >= r->gates[g].firstWave);
+                assert(s.x > r->gates[g].x - GATE_FRAME && s.x < r->gates[g].x - 24);
+                assert(!game.foes[i].hp);
+            }
+        }
+        assert(lifts && upper && windows);
+        // Jump up from street level, then reach the first roof and drop
+        // through it without starting a kick. No enemy-free movement mode.
+        game.hero.x = r->spans[0].left;
+        for (int i = 0; i < 104; i++)
+            tick((Input){.jump = !i, .fire = true, .dir = 1}, step);
+        assert(game.hero.onDeck && game.hero.y == 54);
+        while (game.hero.x < r->spans[0].right - 22 && game.mode == PLAY)
+            tick((Input){.dir = 1, .fire = true}, step);
+        for (int i = 0; i < 104; i++)
+            tick((Input){.dir = 1, .fire = true, .jump = !i}, step);
+        assert(game.hero.onDeck && game.hero.y == 104);
+        tick((Input){.duck = true, .jump = true}, step);
+        assert(!game.hero.onDeck && game.hero.vy < 0 && game.hero.slide <= 0);
+    }
+}
+
+static void checkHazards(void)
+{
+    startStage(BONEYARD, 0);
+    int i = 0;
+    while (i < route()->count && route()->spans[i].kind != FRAGILE)
+        i++;
+    assert(i < route()->count);
+    Walkway w = route()->spans[i];
+    game.hero.x = w.left + 45;
+    game.hero.y = w.y;
+    game.hero.onDeck = true;
+    game.cam = game.hero.x - 155;
+    for (int j = 0; j < 80; j++)
+        tick((Input){.fire = true}, step);
+    assert(game.collapse[i] && game.hero.onDeck);
+    game.mode = PAUSE;
+    float age = game.collapse[i];
+    for (int j = 0; j < 100; j++)
+        tick((Input){0}, step);
+    assert(game.collapse[i] == age);
+    game.mode = PLAY;
+    for (int j = 0; j < 120; j++)
+        tick((Input){.fire = true}, step);
+    assert(!spanWidth(i) && !game.hero.onDeck && !game.hero.y);
+
+    startStage(INFERNO, 0);
+    i = 0;
+    while (i < route()->count && route()->spans[i].kind != RETRACTING)
+        i++;
+    assert(i < route()->count);
+    w = route()->spans[i];
+    for (int j = 0; j < 540; j++)
+    {
+        game.time += step;
+        float width = spanWidth(i);
+        assert((landingHeight(w.left + 5, 55, 53, step) > 0) == ((1 - width) * (w.right - w.left) <= 9));
+    }
+    game.crossing = (Crossing){.gate = 2, .wave = 5, .elapsed = 3.1f};
+    assert(lavaHeight() > 20);
+    game.hero.y = 54;
+    updateSpans(step);
+    assert(game.hero.hp == ARMOR);
+    game.hero.y = 0;
+    updateSpans(step);
+    assert(game.hero.hp == ARMOR - 1);
+    game.crossing.lift = step;
+    assert(!lavaHeight());
+}
+
+static void checkHangar(void)
+{
+    startStage(STARBASE, 1200);
+    game.relays = 2;
+    game.crossing.gate = GATE_COUNT - 1;
+    const Gate *g = nextGate();
+    assert(g && g->battle == SECURITY);
+    game.cam = g->x - GATE_FRAME;
+    game.hero.x = game.cam + 155;
+    for (int i = 0; i < 110; i++)
+        tick((Input){0}, step);
+    clearWave();
+    tick((Input){0}, step);
+    assert(game.crossing.wave == g->lastWave);
+    for (int i = 0; i < 240; i++)
+    {
+        Pilot p = game.hero;
+        tick((Input){.dir = i >= 97, .jump = !i || (p.onDeck && p.y == 54), .fire = true}, step);
+    }
+    assert(game.hero.onDeck && game.hero.y == 104 && game.gear == ARC_GUN);
+    assert(boss()->type == JAILOR && boss()->hp == mission()->bossHP);
+    clearWave();
+    tick((Input){0}, step);
+    assert(game.crossing.lift && game.relays == 2 && game.remaining > 15);
+    enter(LOST);
+    assert(!canRetryBoss());
+}
+
 static void checkCloseCombat(void)
 {
     startStage(FLOODGATE, 0);
@@ -926,6 +1065,9 @@ int main(void)
     checkBreach();
     checkCarrier();
     checkDredger();
+    checkRoutes();
+    checkHazards();
+    checkHangar();
     checkCloseCombat();
     checkGear();
     checkSpecialists();
