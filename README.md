@@ -41,7 +41,7 @@ Run `make check` on Windows to test all four missions, catwalks, shutter battles
 
 ## How to play
 
-Press **Enter** on **New Game** to go straight from the opening cutscene into Floodgate. Press **T** for the optional four-step tutorial.
+Press **Enter** on **New Game** to start Floodgate, or **T** for the optional four-step tutorial. Open [Controls](docs/controls.png) with **C** from the main menu, Settings or pause screen. Switch between **Keyboard + Mouse** and **Touch** with **←/→**.
 
 | Action | Keyboard and mouse |
 | --- | --- |
@@ -57,7 +57,12 @@ Press **Enter** on **New Game** to go straight from the opening cutscene into Fl
 
 On touchscreens, drag **Fire** to aim and tap **Bomb** to throw. Hold **Duck** and tap **Jump** to slide or drop through a catwalk, or **Bomb** to roll or drop a grenade.
 
-In Floodgate, jump onto the amber-edged catwalks and ride the lifts above the water. Hold **S** or **Duck** while firing to shoot down at enemies like [the Dredger](docs/dredger.png). At a shutter, check the objective under the timer.
+Jump onto amber-edged platforms in every mission. Hold **S** or **Duck** while firing to shoot down. At a shutter, check the objective under the timer.
+
+- **Floodgate:** Crouch under the first bunker’s burst. Ride the lifts over the water and attack [the Dredger](docs/dredger.png) from above.
+- **Starbase:** Watch both sides of the [cargo lift](docs/cargo-lift.png). Destroy both coolant relays, then escape to the pod after beating the Jailor.
+- **The Boneyard:** Jump off flashing containers before they fall. Shoot the suspended charges over the convoy.
+- **Inferno:** Watch the retracting bridges. Climb onto the battlements when the lava rises.
 
 Hold fire near infantry to chain up to three knife strikes. Duck under diving raiders, jump over low bursts and shoot rolling charges to blast nearby enemies.
 
@@ -80,6 +85,6 @@ Press **V** at the main menu or while paused. Reloading or closing the game rese
 
 ## 3D models
 
-Blender files: [original models](assets/Floodgate.blend), [Floodgate machinery](assets/Sluice.blend), [campaign cast](assets/Campaign.blend), [arsenal](assets/Arsenal.blend), [Starbase](assets/Starbase.blend) and [cinematic sets](assets/Cinema.blend).
+Blender files: [original models](assets/Floodgate.blend), [Floodgate machinery](assets/Sluice.blend), [decks, gun trucks and Sentinel](assets/Levels.blend), [campaign cast](assets/Campaign.blend), [arsenal](assets/Arsenal.blend), [Starbase](assets/Starbase.blend) and [cinematic sets](assets/Cinema.blend).
 
 ![Blender render of Morby, a guard, a drone, and the Warden](docs/models.png)
