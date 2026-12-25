@@ -473,7 +473,7 @@ static Input holdLock(bool grenades)
         if (e->hp <= 0 || !mission()->wave[i].wave || e->x < game.cam || e->x > game.cam + WIDTH ||
             center(*e) > FLOOR_Y)
             continue;
-        float score = fabsf(e->x - p.x) + (e->type == PIN ? 100 : 0);
+        float score = fabsf(e->x - p.x) + (e->type == PIN || e->type == NEST ? 100 : 0);
         if (score < best)
         {
             target = e;
@@ -487,7 +487,7 @@ static Input holdLock(bool grenades)
             in.dir = dir;
         float height = center(*target) - p.y - 22;
         in.up = height > 19;
-        in.duck = height < -23 || (!in.up && !p.y && infantry(target->type));
+        in.duck = height < -23 || (!in.up && !p.y && (infantry(target->type) || target->type == NEST));
         if (target->type == DREDGER)
         {
             in.dir = p.x < g->x - 324 ? 1 : 0;

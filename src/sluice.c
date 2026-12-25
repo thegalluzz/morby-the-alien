@@ -93,7 +93,12 @@ void limitCrossing(Pilot *p)
     float right = g->x - (assault && !c->lift ? 91 : 40);
     const Enemy *machine = dredger();
     if (machine)
-        right = fminf(right, machine->x - 61);
+    {
+        // The hull blocks the road. Clear the cab to get directly above
+        // the engine and drop explosives through the upper grating.
+        float clearance = limit((p->y - 44) / 58, 0, 1);
+        right = fminf(right, machine->x - 61 + clearance * 115);
+    }
     p->x = limit(p->x, c->wave ? g->x - GATE_FRAME + 20 : 20, right);
 }
 
@@ -101,6 +106,8 @@ static void callWave(int wave)
 {
     game.crossing.wave = wave;
     game.crossing.elapsed = 0;
+    if (game.crossing.gate == VIADUCT && wave == gates[VIADUCT].lastWave)
+        game.crossing.spill = 1.67f;
     cue(SIREN);
 }
 
@@ -152,6 +159,16 @@ void updateCrossing(float dt)
     }
     float previous = c->elapsed;
     c->elapsed += dt;
+    if (c->spill > 0)
+    {
+        c->spill -= dt;
+        if (c->spill <= 0)
+        {
+            shoot(g->x - 38, 12, -191, 0, SURGE);
+            cueAt(RAPIDS, g->x);
+            c->spill = 3.75f;
+        }
+    }
     if (c->elapsed < ENTRY_TIME)
         return;
     if (previous < ENTRY_TIME)
@@ -166,8 +183,15 @@ void updateCrossing(float dt)
     if (c->gate == SPILLWAY || c->gate == OUTER_WALL)
     {
         int pins = pinsLeft();
-        if (pins == 1 && c->wave < g->lastWave)
-            callWave(c->wave + 1);
+        if (pins == 1 && !c->spill)
+        {
+            // Breaking one seal starts the leak. A fast double kill
+            // releases the shutter before the water can reach the road.
+            c->spill = 1.12f;
+            cueAt(LOCK_ON, g->x);
+            if (c->wave < g->lastWave)
+                callWave(c->wave + 1);
+        }
         if (pins)
             return;
     }
@@ -180,6 +204,7 @@ void updateCrossing(float dt)
     }
     if (g->part && !game.parts[g->part - 1].taken)
         return;
+    c->spill = 0;
     c->lift = dt;
     cueAt(RELAY_DOWN, g->x);
     cueAt(SHUTTER, g->x);
@@ -189,22 +214,26 @@ void updateCrossing(float dt)
 void moveCarrier(Enemy *e)
 {
     // Two seconds to knock it out before the marines commit to the ropes.
-    const float drop = 2.45f;
     float t = game.crossing.elapsed - ENTRY_TIME;
     e->x = e->home + 158 * powf(fmaxf(0, 1 - t * 1.8f), 2);
     e->y = 149 + 3 * sinf(6 * t) + 52 * fmaxf(0, 1 - t * 2);
-    if (t >= drop && !e->cycle)
+    if (t >= ROPE_TIME && !e->cycle)
     {
         e->cycle = 1;
         deploy(game.crossing.wave, true);
         cue(SERVO_DASH);
     }
-    if (t > drop + .96f)
+    if (t > ROPE_TIME + .96f)
     {
-        e->y += (t - drop - .96f) * 157;
+        e->y += (t - ROPE_TIME - .96f) * 157;
         if (e->y > FLOOR_Y + 32)
             e->hp = 0;
     }
+}
+
+float barrelAngle(const Enemy *e)
+{
+    return atan2f(game.hero.y - 15, e->x - 24 - game.hero.x);
 }
 
 void moveDredger(Enemy *e, float dt)
@@ -224,16 +253,17 @@ void moveDredger(Enemy *e, float dt)
         cueAt(RAPIDS, x);
         break;
     case 1:
-        for (int i = 0; i < 3; i++)
-            shoot(x + i * 36, 34, -231, 0, BEAM);
+        for (int i = -1; i <= 1; i++)
+        {
+            float angle = barrelAngle(e) + i * .38f;
+            shoot(e->x - 24 - 36 * cosf(angle), 36 + 36 * sinf(angle),
+                  -152 * cosf(angle), 152 * sinf(angle), HOT);
+        }
         cueAt(CANNON_FIRE, x);
         break;
     case 2:
-        for (int i = -1; i <= 1; i++)
-        {
-            float angle = atan2f(game.hero.y + 21 - 36, fmaxf(1, x - game.hero.x)) + i * .38f;
-            shoot(x, 36, -152 * cosf(angle), 152 * sinf(angle), HOT);
-        }
+        for (int i = 0; i < 3; i++)
+            shoot(x + i * 36, 34, -231, 0, BEAM);
         cueAt(CANNON_FIRE, x);
         break;
     }

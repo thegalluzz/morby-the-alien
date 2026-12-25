@@ -253,7 +253,7 @@ static void enemy(Enemy e)
     else if (e.type == DREDGER)
     {
         float rise = sinf(t * 22);
-        float angle = e.cycle % 3 == 2 ? atan2f(16 - game.hero.y, fmaxf(1, x - game.hero.x)) : 0;
+        float angle = e.cycle % 3 == 1 ? -barrelAngle(&e) : 0;
         model(DREDGER_HULL, x, rise, 0, 1, 1, 0, .5f, 1.21f, hit);
         model(RAM, x - 24 + e.recoil * 31, 32 + rise, 20, 1, 1, angle, .38f, 1.17f, hit);
         model(IMPELLER, x + 10, 38 + rise, 23, .86f, .86f, -t * 6, .2f, e.open > 0 ? 1.9f : 1, hit);
@@ -469,6 +469,8 @@ static void pumpWorks(void)
         model(PUMP_HOUSE, x, 14, -69, side, 1, 0, .66f, .74f, false);
         model(IMPELLER, x - 18 * side, 88, -61, 1.21f, 1.21f, side * game.time * 2, .4f, .93f, false);
     }
+    if (game.mode == PRACTICE || game.mode == TRAINED || (game.mode == PAUSE && game.beforePause == PRACTICE))
+        return;
     galleries();
     for (int i = 0; i < GATE_COUNT; i++)
     {
@@ -582,9 +584,24 @@ static void industrial(void)
             continue;
         bool clear = game.crossing.gate > i;
         bool lifting = game.crossing.gate == i && game.crossing.lift > 0;
+        float leak = game.crossing.gate == i ? game.crossing.spill : 0;
+        bool warning = leak > 0 && leak < 1.1f;
+        if (warning)
+        {
+            int floor = FLOOR_Y - bump;
+            label("SURGE", x - 5, floor - 66, 1, SKYBLUE, true);
+            for (int j = 0; j < 5; j++)
+                label("<", x - 62 - j * 20 + (int)(leak * 83) % 20, floor - 12, 1, SKYBLUE, true);
+            for (int j = 0; j < 18; j++)
+            {
+                float phase = fmodf(j * .31f + 2.4f * game.time, 1);
+                DrawCircle(x - 25 - phase * 34, floor - 4 - (21 + 9 * sinf(j)) * sinf(PI * phase),
+                           1 + phase * 2, j % 3 ? SKYBLUE : WHITE);
+            }
+        }
         for (int s = -1; s <= 1; s += 2)
         {
-            Color lamp = clear || lifting ? MINT : RED;
+            Color lamp = clear || lifting ? MINT : warning ? SKYBLUE : RED;
             int lampX = x + s * 26, lampY = 51 - bump;
             DrawCircle(lampX, lampY, 8, Fade(lamp, .24f + .11f * sinf(game.time * 14)));
             DrawCircle(lampX, lampY, 4, lamp);
@@ -885,18 +902,19 @@ static void warning(Enemy e)
         if (e.fire < .85f)
         {
             int pattern = e.cycle % 3;
-            label(pattern == 0 ? "SURGE" : pattern == 1 ? "HIGH BEAM" : "BURST", x - 14, 122, 1, AMBER, true);
-            for (int j = 0; j < x - 55; j += 12)
+            label(pattern == 0 ? "SURGE" : pattern == 1 ? "BURST" : "HIGH BEAM", x - 14, 130, 1, AMBER, true);
+            if (pattern == 1)
             {
-                if (pattern < 2)
-                    DrawRectangle(j, pattern ? 192 : 212, 7, 2, pattern ? RED : SKYBLUE);
-                else
-                    for (int s = -1; s <= 1; s++)
-                    {
-                        float a = atan2f(game.hero.y - 15, fmaxf(1, e.x - 52 - game.hero.x)) + s * .38f;
-                        DrawRectangle(x - 52 - j * cosf(a), 190 - j * sinf(a), 4, 2, ORANGE);
-                    }
+                for (int s = -1; s <= 1; s++)
+                {
+                    float a = barrelAngle(&e) + s * .38f;
+                    for (int j = 40; j < WIDTH; j += 12)
+                        DrawRectangle(x - 24 - j * cosf(a), 190 - j * sinf(a) - bump, 4, 2, ORANGE);
+                }
             }
+            else
+                for (int j = 0; j < x - 55; j += 12)
+                    DrawRectangle(j, pattern ? 192 : 212, 7, 2, pattern ? RED : SKYBLUE);
         }
         return;
     }

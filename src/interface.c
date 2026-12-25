@@ -721,6 +721,7 @@ static int promptPad(void)
     case DIVE_HINT:
     case CHARGE_HINT:
     case DUCK_HINT:
+    case PLUNGE_HINT:
     case DROP_HINT: return 2;
     case GRENADE_HINT: return game.bombs ? 3 : 2;
     case JUMP_HINT:
@@ -754,6 +755,7 @@ static void fieldPrompt(void)
     case JUMP_HINT: key = touch ? "JUMP" : "SPACE"; action = "CLEAR THE SHOCKWAVE"; break;
     case CATWALK_HINT: key = touch ? "JUMP" : "SPACE"; action = "TAKE THE HIGH ROUTE"; break;
     case DROP_HINT: key = touch ? "DUCK + JUMP" : "S + SPACE"; action = "DROP THROUGH"; break;
+    case PLUNGE_HINT: key = touch ? "DUCK + FIRE" : "S + J"; action = "SHOOT DOWN"; break;
     case WINDOW_HINT: key = touch ? "DRAG FIRE UP" : "W + J / AIM"; action = "HIT THE GUNNER"; break;
     case CARGO_HINT: key = touch ? "DRAG FIRE UP" : "W + J / AIM"; action = "DROP THE CHARGE"; break;
     case SURGE_HINT: key = touch ? "JUMP" : "SPACE"; action = "GET ABOVE THE WATER"; break;
@@ -773,12 +775,13 @@ static void fieldPrompt(void)
     }
     int w = textWidth(key, 1) + 18, width = w + textWidth(action, 1) + (grenade ? 41 : 19);
     int x = (WIDTH - width) / 2;
-    panel(x, 62, width, 24);
-    plate((Rectangle){x + 2, 64, w, 21}, VERMILION);
-    label(key, x + 2 + w / 2, 69, 1, CREAM, true);
+    int y = game.stage == FLOODGATE && game.hero.y > 42 ? 248 : 62;
+    panel(x, y, width, 24);
+    plate((Rectangle){x + 2, y + 2, w, 21}, VERMILION);
+    label(key, x + 2 + w / 2, y + 7, 1, CREAM, true);
     if (grenade)
-        grenadeIcon(x + w + 6, 66);
-    label(action, x + w + (grenade ? 30 : 10), 69, 1, AMBER, false);
+        grenadeIcon(x + w + 6, y + 4);
+    label(action, x + w + (grenade ? 30 : 10), y + 7, 1, AMBER, false);
 }
 
 static void equipmentBar(void)
@@ -835,7 +838,12 @@ static void crossingStatus(void)
     else if (c.gate == PUMP_ROOM)
         text = "PUMP ROOM   /   DREDGER";
     else if (c.gate == VIADUCT && c.wave == g->firstWave + 1)
-        text = "BRIDGE  2/3   SHOOT THE TRANSPORT";
+    {
+        // Keep the carrier, its propellers and the descent clear of text.
+        text = c.elapsed < ENTRY_TIME + ROPE_TIME ? "2/3   SHOOT THE TRANSPORT" : "2/3   CLEAR THE DROP";
+        label(text, 256, 258, 1, AMBER, true);
+        return;
+    }
     else
         text = TextFormat("%s   WAVE %d/%d", g->name, c.wave - g->firstWave + 1, g->lastWave - g->firstWave + 1);
     label(text, 256, 42, 1, AMBER, true);
@@ -885,7 +893,8 @@ static void status(void)
                          : game.stage == STARBASE && game.relays < 2 ? "RELAY"
                          : boss()->hp > 0                            ? "BOSS"
                                                                      : mission()->exitName;
-    if (!game.crossing.wave && !game.crossing.go && (x < 0 || x > 512))
+    const Gate *g = nextGate();
+    if ((!g || g->x > game.cam + WIDTH + 40) && !game.crossing.go && (x < 0 || x > WIDTH))
         label(x < 0 ? TextFormat("< %s", target) : TextFormat("%s >", target), x < 0 ? 11 : 461, 53, 1, MINT,
               false);
     if (game.stage == FLOODGATE && game.hero.x > mission()->exitX - 88 && collected() < 3)
@@ -991,8 +1000,12 @@ void drawUI(void)
             strip();
         else
             label("DRAG FIRE TO AIM   /   TAP BOMB TO THROW", 256, 199, 1, CREAM, true);
-        label(touch ? "DUCK + JUMP   SLIDE     DUCK + BOMB   ROLL OR DROP"
-                    : "DOWN + SPACE   SLIDE     DOWN + E   ROLL OR DROP", 256, 220, 1, MINT, true);
+        if (game.hero.onDeck)
+            label(touch ? "DUCK + JUMP   DROP THROUGH     DUCK + FIRE   SHOOT DOWN"
+                        : "DOWN + SPACE   DROP THROUGH     DOWN + J   SHOOT DOWN", 256, 220, 1, MINT, true);
+        else
+            label(touch ? "DUCK + JUMP   SLIDE     DUCK + BOMB   ROLL OR DROP"
+                        : "DOWN + SPACE   SLIDE     DOWN + E   ROLL OR DROP", 256, 220, 1, MINT, true);
         break;
     case LOST:
         button(skip, "MENU", false);

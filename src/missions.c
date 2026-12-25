@@ -25,6 +25,7 @@ static const Spawn forest[] = {
     // The first shutter teaches the two approaches: storm the roof or
     // shoot diagonally through the grating. The cell falls to the road.
     {1960, GUARD, 0, 0, DOOR, 1}, {1860, GUARD, 0, 0, DOOR, 1},
+    {1696, GUARD, 0, 54, VAULT, 1},
     {1642, GUARD, 0, 0, DOOR, 2}, {1942, LOOKOUT, 1, 104, WINDOW, 2},
 
     LEAP(2344, 54), {2468, GUARD}, {2590, GUARD}, PORT(2550, 104),
@@ -38,11 +39,12 @@ static const Spawn forest[] = {
     {6320, SNAPPER}, {6510, DRONE}, {6860, JETPACK},
 
     // Aqueduct: a firing gallery, a fast-rope team and a two-sided push.
-    {7740, GUARD, 0, 0, DOOR, 4}, {7696, LOOKOUT, 0, 104, WINDOW, 4},
+    {7740, SAPPER, 0, 0, DOOR, 4}, {7696, LOOKOUT, 0, 104, WINDOW, 4},
+    {7794, MARINE, 0, 240, REGULAR, 4},
     {7622, CARRIER, 0, 158, REGULAR, 5},
     {7584, MARINE, 0, 132, FAST_ROPE, 5}, {7660, MARINE, 0, 132, FAST_ROPE, 5},
     {7452, GUARD, 0, 0, DOOR, 6}, {7740, GUARD, 0, 0, DOOR, 6},
-    {7794, MARINE, 0, 240, REGULAR, 6},
+    {7696, GUARD, 0, 104, VAULT, 6}, {7794, MARINE, 0, 240, REGULAR, 6},
     {8120, GUARD}, {8320, MORTAR}, LEAP(8432, 54), PATROL(8590), PACK(8652),
 
     // The Dredger carries the gyro. Give the player a clean run with
@@ -52,8 +54,10 @@ static const Spawn forest[] = {
     {10180, RIFLEMAN}, PORT(10446, 104), {10510, SAPPER},
     LOW(10960), {11130, DRONE}, LEAP(11400, 104),
 
-    // Last lock: flank the assault as soon as the first pin breaks.
+    // Drop the pack on the bunker to take out the bottom pin with it.
+    // Breaking either pin triggers the flanking squad.
     LOCKS(12000, 8), {11816, LOOKOUT, 0, 104, WINDOW, 8},
+    {11838, NEST, 0, 0, REGULAR, 8}, {11888, CARGO, 0, 83, REGULAR, 8},
     {11614, GUARD, 0, 0, DOOR, 9}, {11850, SAPPER, 0, 0, DOOR, 9},
     FORT(12280), PACK(12334), {12510, MORTAR}, PORT(12510, 104),
     PATROL(12750), STRAFER(12960), {13030, SNAPPER}, TWIN(13140),
@@ -146,7 +150,8 @@ const Mission missions[STAGES] = {
                    "REPAIR YOUR SHIP BEFORE THE GATE CLOSES", "SHIP", 255, 13920, 160,
                    {{258}, {735}, {502, KIT, 54}, {1570, KIT}, {2178, KIT}, {2660}, {2820, VULCAN, 54},
                     {3420, KIT}, {3920, KIT}, {4460}, {5040, KIT}, {5660, KIT, 104}, {6030},
-                    {7090, KIT}, {7200, VULCAN}, {7960, KIT}, {8510, KIT}, {8830, KIT},
+                    {6384, VULCAN, 104}, {7090, KIT}, {7200, VULCAN}, {7960, KIT}, {8510, KIT}, {8830, KIT},
+                    {9126, VULCAN, 104},
                     {9350, FLAMER}, {9980, KIT}, {10640}, {10900}, {11226, KIT, 54}, {11510, KIT},
                     {12070, VULCAN}, {12590}, {13380, KIT}}, WAVE(forest)},
     [STARBASE] = {"STARBASE", "THE JAILOR", "DESTROY BOTH COOLANT RELAYS",
@@ -191,6 +196,8 @@ static Hint opportunity(void)
     Pilot p = game.hero;
     if (game.stage == FLOODGATE)
     {
+        if (game.crossing.gate == VIADUCT && game.crossing.wave == gates[VIADUCT].firstWave + 1)
+            return NO_HINT;
         if (p.x < 140 && game.time > 2)
             return RUN_HINT;
         if (p.x > 140 && p.x < game.crates[0].x && game.crates[0].hp && p.fire <= 0)
@@ -199,6 +206,14 @@ static Hint opportunity(void)
             return CATWALK_HINT;
         if (p.onDeck && (game.hint == DROP_HINT || !(game.shown & (1u << DROP_HINT))))
             return DROP_HINT;
+        if (p.onDeck && !p.duck && (game.hint == PLUNGE_HINT || !(game.shown & (1u << PLUNGE_HINT))))
+            for (int i = 0; i < mission()->count; i++)
+            {
+                Enemy e = game.foes[i];
+                float d = (e.x - p.x) * p.dir;
+                if (e.hp > 0 && !buried(e) && center(e) < p.y && d >= 0 && d < 192)
+                    return PLUNGE_HINT;
+            }
         // A jump clears about 0.8 seconds of fire. Wait for the rounds to
         // approach so an immediate jump clears both, even if the gunner died.
         if (!p.y)
@@ -241,7 +256,8 @@ static Hint opportunity(void)
                 return DIVE_HINT;
             if (e.type == SAPPER && !p.duck)
                 return CHARGE_HINT;
-            if (e.type == NEST && p.throwing <= 0 && !p.duck)
+            if (e.type == NEST && p.throwing <= 0 && !p.duck &&
+                (game.hint == GRENADE_HINT || !(game.shown & (1u << GRENADE_HINT))))
                 return GRENADE_HINT;
             if (e.type == ROLLER && e.tactic != OUTFALL && !p.y && !p.duck && p.walk && e.fire < .21f && d < 254)
                 return JUMP_HINT;

@@ -89,7 +89,7 @@ typedef enum
 {
     NO_HINT, RUN_HINT, FIRE_HINT, GRENADE_HINT, JUMP_HINT, AIM_HINT, DUCK_HINT,
     LASER_HINT, SCOPE_HINT, VENT_HINT, CORE_HINT, DIVE_HINT, CHARGE_HINT, LOW_HINT,
-    CATWALK_HINT, DROP_HINT, WINDOW_HINT, CARGO_HINT, SURGE_HINT
+    CATWALK_HINT, DROP_HINT, WINDOW_HINT, CARGO_HINT, SURGE_HINT, PLUNGE_HINT
 } Hint;
 typedef enum
 {
@@ -266,7 +266,7 @@ typedef struct
 typedef struct
 {
     int gate, wave;
-    float elapsed, lift, go;
+    float elapsed, lift, go, spill;
 } Crossing;
 typedef struct
 {

@@ -149,7 +149,11 @@ static void aim(Input in)
     {
         Enemy *e = &game.foes[i];
         float d = (e->x - p->x) * p->dir;
-        if (e->hp <= 0 || d <= 0 || d >= nearest || buried(*e) || !inView(*e))
+        // Just above a gunner (or directly under one), pressing straight
+        // down or up should work even if the muzzle is past their centre.
+        bool vertical = game.stage == FLOODGATE && (down || in.up || (drag && in.aimY > fabsf(in.aimX))) &&
+                        d > -4 && d <= 0 && fabsf(center(*e) - y) > 31;
+        if (e->hp <= 0 || (d <= 0 && !vertical) || d >= nearest || buried(*e) || !inView(*e))
             continue;
         float angle = atan2f(center(*e) - y, fmaxf(1, d - 7));
         bool above = elevated(e->type) || (e->y > 0 && (e->type == PIN || e->tactic == VAULT));

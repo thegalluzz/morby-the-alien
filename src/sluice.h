@@ -14,9 +14,10 @@ float deckHeight(Walkway w, float time);
 float landingHeight(float x, float from, float to, float dt);
 
 enum { INTAKE, SPILLWAY, VIADUCT, PUMP_ROOM, OUTER_WALL, GATE_COUNT };
-enum { GATE_FRAME = 466, DREDGER_HP = 48 };
+enum { GATE_FRAME = 466, DREDGER_HP = 78 };
 #define ENTRY_TIME .88f
 #define LIFT_TIME .72f
+#define ROPE_TIME 2.45f
 typedef struct
 {
     int x, firstWave, lastWave, part;
@@ -36,6 +37,7 @@ static inline bool doorway(Tactic t) { return t == DOOR || t == WINDOW || t == V
 void updateCrossing(float dt);
 void limitCrossing(Pilot *p);
 void moveDredger(Enemy *e, float dt);
+float barrelAngle(const Enemy *e);
 void moveCarrier(Enemy *e);
 const Enemy *dredger(void);
 int pinsLeft(void);
