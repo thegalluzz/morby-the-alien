@@ -61,10 +61,12 @@ On touchscreens, drag **Fire** to aim and tap **Bomb** to throw. Hold **Duck** a
 
 Jump onto amber-edged platforms in every mission. Hold **S** or **Duck** while firing to shoot down. At a shutter, check the objective under the timer.
 
-- **Floodgate:** Crouch under the first bunker’s burst. Ride the lifts over the water and attack [the Dredger](docs/dredger.png) from above.
+- **Floodgate:** Crouch under the first bunker’s burst. Save Vulcan ammo for the bridge transport. Ride the lifts over the water and attack [the Dredger](docs/dredger.png) from above.
 - **Starbase:** Watch both sides of the [cargo lift](docs/cargo-lift.png). Destroy both coolant relays, then escape to the pod after beating the Jailor.
 - **The Boneyard:** Jump off flashing containers before they fall. Shoot the suspended charges over the convoy.
 - **Inferno:** Watch the retracting bridges. Climb onto the battlements when the lava rises.
+
+Watch for a **!** behind you when marines rappel into your path. Transports drop marines one at a time. Destroy the transport between drops to stop the remaining reinforcements.
 
 Hold fire near infantry to chain up to three knife strikes. Duck under diving raiders, jump over low bursts and shoot rolling charges to blast nearby enemies.
 

@@ -1013,7 +1013,8 @@ static void crossingStatus(void)
     else if (transportWave())
     {
         // Keep the carrier, its propellers and the descent clear of text.
-        text = c.elapsed < ENTRY_TIME + ROPE_TIME ? "2/3   SHOOT THE TRANSPORT" : "2/3   CLEAR THE DROP";
+        const char *order = c.elapsed < ENTRY_TIME + ROPE_TIME ? "SHOOT THE TRANSPORT" : "CLEAR THE DROP";
+        text = TextFormat("%d/%d   %s", c.wave - g->firstWave + 1, g->lastWave - g->firstWave + 1, order);
         label(text, 256, 258, 1, AMBER, true);
         return;
     }

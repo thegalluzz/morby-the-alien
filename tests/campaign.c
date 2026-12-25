@@ -468,26 +468,102 @@ static void checkBreach(void)
 
 static void checkCarrier(void)
 {
-    for (int intercept = 0; intercept <= 1; intercept++)
+    // At the entry mark a prepared Vulcan can still cancel the drop.
+    // A late burst can save the second rope, but cannot recall the first.
+    const float delay[] = {0, .3f, .8f};
+    for (int released = 0; released <= 2; released++)
     {
         arrive(VIADUCT);
         for (int i = 0; i < 110; i++)
             tick((Input){0}, step);
         clearWave();
-        for (int i = 0; i < 440; i++)
-            tick((Input){.up = intercept, .fire = intercept}, step);
+        tick((Input){0}, step);
+        assert(transportWave() && game.crossing.ropes == 2);
+        game.gear = VULCAN;
+        game.ammo = 150;
+        Enemy *ship = NULL;
+        for (int i = 0; i < mission()->count; i++)
+            if (game.foes[i].type == CARRIER)
+                ship = &game.foes[i];
+        assert(ship && enemyHP(CARRIER) == 18);
+        while (game.mode == PLAY && game.crossing.elapsed < ENTRY_TIME + 2.4f && transportWave())
+        {
+            bool fire = game.crossing.elapsed >= ENTRY_TIME + delay[released] && ship->hp > 0;
+            tick((Input){.up = true, .fire = fire}, step);
+        }
         int ropes = 0;
         for (int i = 0; i < mission()->count; i++)
-        {
-            Enemy e = game.foes[i];
-            if (e.tactic == FAST_ROPE && e.hp > 0)
-            {
-                assert(e.y > 0 && e.y < mission()->wave[i].drop);
+            if (game.foes[i].tactic == FAST_ROPE && game.foes[i].hp > 0)
                 ropes++;
-            }
+        assert(game.mode == PLAY && ship->hp <= 0 && ship->cycle == released && ropes == released);
+        assert(transportWave() == (released > 0));
+        if (released)
+        {
+            clearWave();
+            tick((Input){0}, step);
         }
-        assert(ropes == (intercept ? 0 : 2));
-        assert(game.crossing.wave == route()->gates[VIADUCT].firstWave + 1 + intercept);
+        assert(game.crossing.wave == nextGate()->lastWave);
+    }
+}
+
+static void checkReinforcements(void)
+{
+    for (Stage stage = FLOODGATE; stage < STAGES; stage++)
+    {
+        startStage(stage, 0);
+        int flank = -1, ship = -1;
+        for (int i = 0; i < mission()->count; i++)
+        {
+            if (game.foes[i].tactic == REAR_DROP && flank < 0)
+                flank = i;
+            if (game.foes[i].type == CARRIER)
+                ship = i;
+        }
+        assert(flank >= 0 && ship >= 0);
+        Enemy *rear = &game.foes[flank];
+        game.hero.x = rear->x - 1;
+        game.cam = game.hero.x - 155;
+        while (nextGate() && nextGate()->x < game.hero.x)
+            game.crossing.gate++;
+        tick((Input){0}, step);
+        assert(rear->y == FLOOR_Y);
+        for (int i = 0; i < 40; i++)
+            tick((Input){.dir = 1}, step);
+        assert(rear->x < game.hero.x && rear->y > 0 && rear->y < FLOOR_Y && !rear->cycle);
+
+        startStage(stage, 0);
+        int wave = mission()->wave[ship].wave;
+        while (nextGate() && nextGate()->lastWave < wave)
+            game.crossing.gate++;
+        assert(nextGate() && nextGate()->firstWave < wave);
+        game.cam = nextGate()->x - GATE_FRAME;
+        game.hero.x = game.cam + 155;
+        // Finish the preceding squad, then let the transport leave intact.
+        game.crossing.wave = wave - 1;
+        game.crossing.elapsed = ENTRY_TIME;
+        tick((Input){0}, step);
+        int squad = stage < BONEYARD ? 2 : 3;
+        assert(transportWave() && game.crossing.ropes == squad && ship + squad < mission()->count);
+        Enemy *carrier = &game.foes[ship];
+        for (int i = 0; i < squad; i++)
+        {
+            float release = ENTRY_TIME + 1.45f + .60f * i;
+            while (game.mode == PLAY && game.crossing.wave == wave && game.crossing.elapsed < release - .02f)
+                tick((Input){0}, step);
+            assert(game.mode == PLAY && game.crossing.wave == wave && carrier->cycle == i);
+            for (int j = 0; j < 38; j++)
+                tick((Input){0}, step);
+            assert(carrier->cycle == i + 1);
+            Enemy marine = game.foes[ship + i + 1];
+            assert(marine.tactic == FAST_ROPE && marine.hp == enemyHP(MARINE));
+            assert(marine.y > 61 && marine.y < 69);
+        }
+        for (int i = 0; i < 150; i++)
+            tick((Input){0}, step);
+        assert(!carrier->hp && game.crossing.wave == wave && !game.crossing.lift);
+        clearWave();
+        tick((Input){0}, step);
+        assert(game.crossing.lift || game.crossing.wave == wave + 1);
     }
 }
 
@@ -512,7 +588,7 @@ static void checkDredger(void)
     clearWave();
     tick((Input){0}, step);
     assert(game.parts[1].dropped && !game.parts[2].dropped && !game.crossing.lift);
-    assert(liveShots(SURGE) == 1 && boss()->type == WARDEN && boss()->hp == 160);
+    assert(liveShots(SURGE) == 1 && boss()->type == WARDEN && boss()->hp == 176);
     enter(LOST);
     assert(!canRetryBoss());
 }
@@ -708,8 +784,11 @@ static void checkGear(void)
     game.gear = VULCAN;
     game.ammo = 1;
     tick((Input){.fire = true}, step);
-    assert(foe->hp <= 0 && game.hero.slash > 0 && game.ammo == 1);
+    assert(foe->hp == 1 && game.hero.slash > 0 && game.ammo == 1);
     for (int i = 0; i < 30; i++)
+        tick((Input){.fire = true}, step);
+    assert(foe->hp <= 0 && game.hero.combo == 2 && game.ammo == 1);
+    for (int i = 0; i < 20; i++)
         tick((Input){.fire = true}, step);
     assert(!game.ammo && game.gear == STANDARD);
 
@@ -961,6 +1040,23 @@ static void checkBossAttacks(void)
 
 // React to visible threats using ordinary controls. No teleportation, time
 // skips, invulnerability or changes to enemy behaviour during a run.
+// Wait for angled fire to close before jumping. A high burst can be
+// ducked, even when it comes from behind.
+static void dodgeBurst(Input *in, Pilot p, Shot s)
+{
+    if (!grounded(p)) return;
+    float speed = s.vx - (p.walk ? p.dir * 125 : 0);
+    if (!speed) return;
+    float time = (p.x - s.x) / speed;
+    if (time < -.09f || time > .34f) return;
+    float height = s.y + s.vy * time - p.y;
+    if (height < -7 || height > 52) return;
+    if (height > 20 && fabsf(s.vy) < 12)
+        in->duck = true;
+    else
+        in->jump = true;
+}
+
 // Directional controls only. Turn to engage the nearest wave member, duck
 // on a walkway to shoot down and go back for any parts we ran past.
 static Input holdLock(bool grenades)
@@ -996,7 +1092,9 @@ static Input holdLock(bool grenades)
         in.duck = height < -23 || (!in.up && !p.y && (infantry(target->type) || target->type == NEST));
         if (target->type == DREDGER || target->type == SENTINEL)
         {
-            in.dir = p.x < g->x - 324 || p.dir < 0 ? 1 : 0;
+            // Fight the Sentinel under the high deck, clear of the lower platform.
+            int range = target->type == SENTINEL ? 240 : 324;
+            in.dir = p.x < g->x - range || p.dir < 0 ? 1 : 0;
             in.bomb = grenades && game.bombs && target->open > 0 && p.throwing <= 0;
         }
     }
@@ -1016,20 +1114,27 @@ static Input holdLock(bool grenades)
             in.duck = false;
         }
         float d = (s.x - p.x) * (s.vx < 0 ? 1 : -1);
+        if (s.kind == HOT)
+        {
+            dodgeBurst(&in, p, s);
+            continue;
+        }
         if (d > 99 || d < -14)
             continue;
         if (s.kind == SHELL && s.age > .71f && fabsf(s.x + s.vx * (1 - s.age) - p.x) < 52)
             in.jump = !p.y;
-        if (s.kind == SURGE || s.kind == SHOCK || s.kind == CHARGE ||
-            (s.kind == HOT && fabsf(s.vy) > 10 && s.y < 85))
+        if (s.kind == SURGE || s.kind == SHOCK || s.kind == CHARGE)
             in.jump = !p.y;
-        else if (!p.y && (s.kind == HOT || s.kind == BEAM))
+        else if (!p.y && s.kind == BEAM)
             in.duck = true;
     }
     if (g->battle == MAGMA && c.elapsed < .85f)
         return (Input){.dir = p.x < g->x - 195, .jump = !p.y, .fire = true};
-    if (in.jump && !p.onDeck)
+    if (in.jump && (target || !p.onDeck))
         in.duck = false;
+    // Drop before the next wave so ground bursts can be ducked.
+    if (p.onDeck && g->battle != MAGMA && c.elapsed < ENTRY_TIME)
+        in.jump = in.duck = true;
     if (in.duck)
         in.up = false;
     return in;
@@ -1041,15 +1146,21 @@ static Input fight(bool grenades)
         return holdLock(grenades);
     Pilot p = game.hero;
     Input in = {.dir = 1, .fire = true};
-    bool danger = false, overhead = false, behind = false;
+    bool danger = false, overhead = false, behind = false, dive = false;
     for (int i = 0; i < mission()->count; i++)
     {
         Enemy e = game.foes[i];
         float d = e.x - p.x;
+        if (e.hp > 0 && e.type == JETPACK && e.fire < 0 && fabsf(d) < 90)
+            dive = true;
         if (e.hp > 0 && beast(e.type) && !buried(e) && d >= -120 && d < 0)
             behind = true;
         if (e.hp <= 0 || d < 0 || d > 320 || center(e) > FLOOR_Y || buried(e))
             continue;
+        // Clear incoming fire before running under a second firing lane.
+        if (d < 215 && d > 16 && (e.type == LOOKOUT || e.type == DRONE || e.type == WASP ||
+                                 e.type == SNAPPER || e.type == CRAWLER))
+            in.dir = 0;
         if (e.type == NEST && d < 266)
         {
             if (grenades && game.bombs && d > 236 && p.throwing <= 0)
@@ -1060,7 +1171,7 @@ static Input fight(bool grenades)
         if (e.type == ROLLER && d < 255 && e.tactic != OUTFALL)
             in.duck = true;
         // Take cover beneath a squad's burst while clearing it with the rifle.
-        if (game.gear == STANDARD && d < 225 && (e.type == MARINE || e.type == IMMORTAL))
+        if (d < 225 && (e.type == MARINE || e.type == IMMORTAL))
         {
             in.dir = 0;
             in.duck = true;
@@ -1075,12 +1186,13 @@ static Input fight(bool grenades)
         }
         if (e.type >= WARDEN)
         {
-            in.dir = (p.x < e.home - 259) - (p.x > e.home - 248);
+            int range = e.type == OVERLORD && e.phase == 2 ? 300 : 259;
+            in.dir = (p.x < e.home - range) - (p.x > e.home - range + 11);
             in.up = e.y >= 12;
             if (grenades && e.open > 0 && game.bombs && p.throwing <= 0 && d > 158 && e.y < 26)
                 in.bomb = true;
         }
-        if (e.type == BURROWER && d < 105 && e.fire < .38f)
+        if (e.type == BURROWER && d < 124 && e.fire < .4f)
             danger = true;
     }
     if (game.stage == INFERNO)
@@ -1093,7 +1205,9 @@ static Input fight(bool grenades)
         if (!s.live || !hostile(s.kind))
             continue;
         float d = (s.x - p.x) * (s.vx < 0 ? 1 : -1);
-        if (s.kind == SWEEP_BEAM)
+        if (s.kind == HOT && boss()->home - p.x > 410)
+            dodgeBurst(&in, p, s);
+        else if (s.kind == SWEEP_BEAM)
             in.duck = true;
         else if (s.kind == COLUMN)
         {
@@ -1113,9 +1227,11 @@ static Input fight(bool grenades)
                 danger = true;
         }
     }
-    in.jump = danger && !p.y;
+    in.jump |= danger && !p.y;
     if (in.jump || p.y > 0 || overhead)
         in.duck = false;
+    if (dive && !p.y && !in.jump)
+        in.duck = true;
     if (in.duck)
         in.up = false;
     // Turn on a leaping beast if it gets past the muzzle.
@@ -1125,15 +1241,23 @@ static Input fight(bool grenades)
         in.up = in.bomb = false;
         in.duck = true;
     }
-    if (p.onDeck && !in.dir && !in.up)
+    if (p.onDeck && !in.dir && (!in.up || game.gear == FLAMER))
         in.jump = in.duck = true;
-    if (p.onDeck && in.dir && !in.up && game.stage != FLOODGATE)
+    if (p.onDeck && in.dir && !in.up)
         for (int i = 0; i < mission()->count; i++)
         {
             Enemy e = game.foes[i];
             float d = (e.x - p.x) * p.dir;
             if (e.hp > 0 && !buried(e) && center(e) < p.y && d > 0 && d < 192)
                 in.duck = true;
+        }
+    // Collect road supplies instead of walking over them on a catwalk.
+    if (p.onDeck && p.hp < ARMOR)
+        for (int i = 0; i < CRATES; i++)
+        {
+            Crate box = game.crates[i];
+            if (box.gear == KIT && !box.y && !box.taken && box.x >= p.x && box.x < p.x + 82)
+                in.jump = in.duck = true;
         }
     return in;
 }
@@ -1169,7 +1293,7 @@ static void checkArenaRetry(void)
     retryBoss();
     assert(game.mode == PLAY && game.crossing.gate == GATE_COUNT && !game.crossing.wave);
     assert(game.parts[0].taken && game.parts[1].taken && !game.parts[2].dropped);
-    assert(boss()->hp == 160 && mission()->seconds == 255);
+    assert(boss()->hp == 176 && mission()->seconds == 255);
 
     startStage(STARBASE, 3200);
     while (game.mode == PLAY && boss()->hp == mission()->bossHP)
@@ -1273,6 +1397,7 @@ int main(void)
     checkIntake();
     checkBreach();
     checkCarrier();
+    checkReinforcements();
     checkDredger();
     checkRoutes();
     checkHazards();

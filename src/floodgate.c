@@ -36,12 +36,12 @@ void finishMovie(void)
 
 int enemyHP(EnemyKind type)
 {
-    static const int hp[] = {[GUARD] = 3,    [DRONE] = 2,    [SNAPPER] = 3, [MORTAR] = 6,
-                             [MARINE] = 4,   [CRAWLER] = 4,  [RELAY] = 9,   [RIFLEMAN] = 5,
-                             [BURROWER] = 3, [IMMORTAL] = 6, [WASP] = 3,    [NEST] = 5,
-                             [CREW] = 2,     [ROLLER] = 5,   [LASER] = 3,   [LOOKOUT] = 3,
-                             [JETPACK] = 4,  [SAPPER] = 5,   [PIN] = 7,     [CARGO] = 1,
-                             [CARRIER] = 14, [DREDGER] = DREDGER_HP, [SENTINEL] = 86};
+    static const int hp[] = {[GUARD] = 4,    [DRONE] = 3,    [SNAPPER] = 4, [MORTAR] = 7,
+                             [MARINE] = 5,   [CRAWLER] = 5,  [RELAY] = 9,   [RIFLEMAN] = 6,
+                             [BURROWER] = 4, [IMMORTAL] = 7, [WASP] = 4,    [NEST] = 6,
+                             [CREW] = 3,     [ROLLER] = 6,   [LASER] = 4,   [LOOKOUT] = 4,
+                             [JETPACK] = 5,  [SAPPER] = 6,   [PIN] = 7,     [CARGO] = 1,
+                             [CARRIER] = 18, [DREDGER] = DREDGER_HP, [SENTINEL] = 95};
     return type >= WARDEN ? mission()->bossHP : hp[type];
 }
 
@@ -256,6 +256,8 @@ void strike(Enemy *e, int amount)
         blast(e->x + 29, y + 9, false);
         if (e->type == CARRIER && !e->cycle)
             tell("TRANSPORT DOWN   DROP CANCELLED");
+        else if (e->type == CARRIER && e->cycle < game.crossing.ropes)
+            tell("TRANSPORT DOWN   DROP CUT SHORT");
     }
     if (e->part)
         game.parts[e->part - 1] = (Part){e->x, y, 74, true, false};
@@ -638,7 +640,8 @@ static void enemies(float dt)
             continue;
         }
         // A hovering enemy can swing off the right edge and back again.
-        if ((e->x > game.cam + WIDTH && e->home > game.cam + WIDTH) || e->x < game.cam - 35 ||
+        if ((e->x > game.cam + WIDTH && e->home > game.cam + WIDTH) ||
+            e->x < game.cam - (e->tactic == REAR_DROP ? 0 : 35) ||
             barricaded(e->home))
             continue;
         float dx = p.x - e->x;
@@ -668,13 +671,18 @@ static void enemies(float dt)
         if (e->type == MARINE && e->y > 0)
         {
             bool rear = e->tactic == REAR_DROP;
-            if (rear && e->y >= FLOOR_Y && dx < 0)
-                continue;
-            e->y = fmaxf(0, e->y - (rear ? 300 : 155) * dt);
+            if (rear && e->y >= FLOOR_Y)
+            {
+                if (dx < 16)
+                    continue;
+                cueAt(SERVO_DASH, e->x);
+            }
+            float speed = rear ? 300 : e->tactic == FAST_ROPE ? 220 : 155;
+            e->y = fmaxf(0, e->y - speed * dt);
             if (e->y == 0)
             {
                 spray(e->x, 3, 5, CHIP);
-                if (e->tactic == FAST_ROPE)
+                if (e->tactic == FAST_ROPE || rear)
                     e->rush = .48f;
             }
             continue;
@@ -698,7 +706,7 @@ static void enemies(float dt)
             if (t < .67f)
                 continue;
         }
-        if (e->tactic == FAST_ROPE)
+        if (e->tactic == FAST_ROPE || e->tactic == REAR_DROP)
             e->rush -= dt;
         if (e->type == JETPACK)
         {
@@ -868,20 +876,21 @@ static void nextLesson(void)
     game.foes[0] = (Enemy){0};
     for (int i = 0; i < SHOTS; i++)
         game.shots[i].live = false;
+    // Keep the range targets at their original lesson hit counts.
     switch (game.lesson)
     {
     case LEARN_JUMP: game.crates[0] = (Crate){261, 3}; break;
     case LEARN_DUCK:
     case LEARN_BOMB:
-        game.foes[0] = (Enemy){.type = NEST, .x = 436, .dir = -1, .hp = enemyHP(NEST),
+        game.foes[0] = (Enemy){.type = NEST, .x = 436, .dir = -1, .hp = 5,
                               .fire = game.lesson == LEARN_DUCK ? .45f : 10};
         break;
     case LEARN_FIRE: game.crates[0] = (Crate){436, 3}; break;
     case LEARN_AIM:
-        game.foes[0] = (Enemy){.type = DRONE, .x = 415, .y = 88, .dir = -1, .hp = enemyHP(DRONE), .fire = 10};
+        game.foes[0] = (Enemy){.type = DRONE, .x = 415, .y = 88, .dir = -1, .hp = 2, .fire = 10};
         break;
     case LEARN_SLIDE:
-        game.foes[0] = (Enemy){.type = GUARD, .x = 343, .dir = -1, .hp = enemyHP(GUARD), .fire = 10};
+        game.foes[0] = (Enemy){.type = GUARD, .x = 343, .dir = -1, .hp = 3, .fire = 10};
         break;
     case LEARN_COLLECT: game.parts[0] = (Part){461, 17, 0, true, false}; break;
     default: break;

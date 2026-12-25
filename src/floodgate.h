@@ -17,7 +17,7 @@ enum
     FLOOR_Y = 226,
     ARMOR = 4,
     GRENADES = 4,
-    FOES = 96,
+    FOES = 128,
     MAX_SPANS = 64,
     CRATES = 32,
     SHOTS = 96,
@@ -293,7 +293,7 @@ typedef struct
 } Particle;
 typedef struct
 {
-    int gate, wave;
+    int gate, wave, ropes;
     float elapsed, lift, go, spill;
 } Crossing;
 typedef struct

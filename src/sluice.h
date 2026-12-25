@@ -17,10 +17,11 @@ void updateSpans(float dt);
 float landingHeight(float x, float from, float to, float dt);
 
 enum { INTAKE, SPILLWAY, VIADUCT, PUMP_ROOM, OUTER_WALL, GATE_COUNT };
-enum { GATE_FRAME = 466, DREDGER_HP = 78 };
+enum { GATE_FRAME = 466, DREDGER_HP = 86 };
 #define ENTRY_TIME .88f
 #define LIFT_TIME .72f
-#define ROPE_TIME 2.45f
+#define ROPE_TIME 1.45f
+#define ROPE_INTERVAL .60f
 typedef enum { SQUAD, SLUICE, COOLANT, EMITTERS, CONVOY, SECURITY, SIEGE, MAGMA } Battle;
 typedef struct
 {
@@ -47,7 +48,7 @@ static inline bool barricaded(float x)
 }
 static inline bool transportWave(void)
 {
-    return game.stage == FLOODGATE && game.crossing.gate == VIADUCT && game.crossing.wave == 5;
+    return game.crossing.ropes > 0;
 }
 static inline bool doorway(Tactic t) { return t == DOOR || t == WINDOW || t == VAULT; }
 void updateCrossing(float dt);

@@ -86,16 +86,16 @@ const Route routes[STAGES] = {
         {7860, 4, 6, 0, "BRIDGE"}, {9270, 7, 7, 2, "DREDGER"}, {12000, 8, 9, 0, "LAST LOCK", SLUICE}}},
     [STARBASE] = {SPANS(prison), {
         {2550, 1, 2, 0, "CELL BLOCK", COOLANT}, {4800, 3, 3, 0, "LASER GRID", EMITTERS},
-        {6500, 4, 5, 0, "CARGO LIFT"}, {9100, 6, 7, 0, "REACTOR", COOLANT},
-        {12500, 8, 9, 0, "SENTINEL", SECURITY}}},
+        {6500, 4, 6, 0, "CARGO LIFT"}, {9100, 7, 8, 0, "REACTOR", COOLANT},
+        {12500, 9, 10, 0, "SENTINEL", SECURITY}}},
     [BONEYARD] = {SPANS(wrecks), {
         {2250, 1, 2, 0, "WRECK ROW"}, {5410, 3, 3, 0, "CRUSHER", SIEGE},
-        {8670, 4, 5, 0, "BREAKERS"}, {11360, 6, 8, 0, "CONVOY", CONVOY},
-        {14230, 9, 10, 0, "FOUNDRY", SIEGE}}},
+        {8670, 4, 6, 0, "BREAKERS"}, {11360, 7, 9, 0, "CONVOY", CONVOY},
+        {14230, 10, 11, 0, "FOUNDRY", SIEGE}}},
     [INFERNO] = {SPANS(battlements), {
         {2700, 1, 2, 0, "RAMPART"}, {6120, 3, 4, 0, "BASTION", SIEGE},
-        {9360, 5, 6, 0, "CALDERA", MAGMA}, {12810, 7, 8, 0, "ARSENAL", EMITTERS},
-        {14900, 9, 11, 0, "CITADEL", SIEGE}}}
+        {9360, 5, 6, 0, "CALDERA", MAGMA}, {12810, 7, 9, 0, "ARSENAL", EMITTERS},
+        {14900, 10, 12, 0, "CITADEL", SIEGE}}}
 };
 
 float spanWidth(int i)
@@ -238,17 +238,27 @@ static void callWave(int wave)
 {
     game.crossing.wave = wave;
     game.crossing.elapsed = 0;
+    game.crossing.ropes = 0;
+    for (int i = 0; i < mission()->count; i++)
+        if (mission()->wave[i].wave == wave && mission()->wave[i].tactic == FAST_ROPE)
+            game.crossing.ropes++;
     if (game.stage == FLOODGATE && wave == route()->gates[VIADUCT].lastWave)
         game.crossing.spill = 1.67f;
     cue(SIREN);
 }
 
-static void deploy(int wave, bool ropes)
+// Slot zero is the initial wave. Each subsequent slot releases one
+// marine in mission order, even if an earlier drop has already died.
+static void deploy(int wave, int slot)
 {
+    int rope = 0;
     for (int i = 0; i < mission()->count; i++)
     {
         Spawn s = mission()->wave[i];
-        if (s.wave != wave || (s.tactic == FAST_ROPE) != ropes)
+        if (s.wave != wave)
+            continue;
+        int release = s.tactic == FAST_ROPE ? ++rope : 0;
+        if (release != slot)
             continue;
         Enemy *e = &game.foes[i];
         e->hp = enemyHP(e->type);
@@ -311,7 +321,7 @@ void updateCrossing(float dt)
     if (c->elapsed < ENTRY_TIME)
         return;
     if (previous < ENTRY_TIME)
-        deploy(c->wave, false);
+        deploy(c->wave, 0);
 
     // Work from this squad's authored slots. Stragglers from a free-scroll
     // section (including one behind the camera) cannot hold a shutter closed.
@@ -352,19 +362,20 @@ void updateCrossing(float dt)
 
 void moveCarrier(Enemy *e)
 {
-    // Two seconds to knock it out before the marines commit to the ropes.
     float t = game.crossing.elapsed - ENTRY_TIME;
     e->x = e->home + 158 * powf(fmaxf(0, 1 - t * 1.8f), 2);
     e->y = 149 + 3 * sinf(6 * t) + 52 * fmaxf(0, 1 - t * 2);
-    if (t >= ROPE_TIME && !e->cycle)
+    int ropes = game.crossing.ropes;
+    if (e->cycle < ropes && t >= ROPE_TIME + e->cycle * ROPE_INTERVAL)
     {
-        e->cycle = 1;
-        deploy(game.crossing.wave, true);
+        e->cycle++;
+        deploy(game.crossing.wave, e->cycle);
         cue(SERVO_DASH);
     }
-    if (t > ROPE_TIME + .96f)
+    float departure = ROPE_TIME + (ropes - 1) * ROPE_INTERVAL + .68f;
+    if (t > departure)
     {
-        e->y += (t - ROPE_TIME - .96f) * 157;
+        e->y += (t - departure) * 157;
         if (e->y > FLOOR_Y + 32)
             e->hp = 0;
     }
