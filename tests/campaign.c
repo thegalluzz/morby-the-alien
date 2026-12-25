@@ -182,6 +182,145 @@ static int liveShots(ShotKind kind)
     return total;
 }
 
+static void arrive(int gate)
+{
+    startStage(FLOODGATE, 0);
+    game.crossing.gate = gate;
+    game.parts[0].taken = gate > INTAKE;
+    game.parts[1].taken = gate > PUMP_ROOM;
+    game.cam = gates[gate].x - GATE_FRAME;
+    game.hero.x = game.cam + 155;
+    tick((Input){0}, step);
+    assert(game.crossing.wave == gates[gate].firstWave);
+}
+
+static void clearWave(void)
+{
+    for (int i = 0; i < mission()->count; i++)
+        if (mission()->wave[i].wave == game.crossing.wave && game.foes[i].hp > 0)
+            strike(&game.foes[i], game.foes[i].hp);
+}
+
+static void checkIntake(void)
+{
+    arrive(INTAKE);
+    float cam = game.cam;
+    for (int i = 0; i < 80; i++)
+        tick((Input){.dir = 1, .fire = true}, step);
+    for (int i = 0; i < mission()->count; i++)
+        if (mission()->wave[i].wave)
+            assert(!game.foes[i].hp);
+    float time = game.crossing.elapsed;
+    game.mode = PAUSE;
+    for (int i = 0; i < 120; i++)
+        tick((Input){.dir = 1}, step);
+    assert(game.crossing.elapsed == time && game.cam == cam);
+    game.mode = PLAY;
+    for (int i = 0; i < 40; i++)
+        tick((Input){0}, step);
+    clearWave();
+    for (int i = 0; i < 120; i++)
+        tick((Input){.dir = -1}, step);
+    assert(game.crossing.wave == gates[INTAKE].lastWave && game.cam == cam);
+    clearWave();
+    for (int i = 0; i < 150; i++)
+        tick((Input){.dir = -1}, step);
+    assert(game.hero.x == cam + 20 && game.cam == cam);
+    assert(game.parts[0].dropped && !collected() && !game.crossing.lift);
+    for (int i = 0; i < 500 && !game.crossing.go; i++)
+    {
+        tick((Input){.dir = 1}, step);
+        assert(game.hero.x <= gates[INTAKE].x - 40);
+    }
+    assert(collected() == 1 && game.crossing.go && game.crossing.gate == SPILLWAY);
+    for (int i = 0; i < 75; i++)
+        tick((Input){.dir = 1}, step);
+    assert(game.hero.x > gates[INTAKE].x);
+    for (int i = 0; i < 220; i++)
+        tick((Input){.dir = -1}, step);
+    assert(game.hero.x < gates[INTAKE].x && !game.crossing.wave && !game.crossing.go);
+}
+
+static void checkBreach(void)
+{
+    arrive(OUTER_WALL);
+    for (int i = 0; i < 110; i++)
+        tick((Input){0}, step);
+    assert(pinsLeft() == 2);
+    // One directed shot cuts the hoist. The explosion on the road takes
+    // the bunker and lower pin, calls reinforcements and releases the water.
+    tick((Input){.mouse = true, .cursor = {354, FLOOR_Y - 83}}, step);
+    for (int i = 0; i < 60 && !liveShots(FALLING_PACK); i++)
+        tick((Input){0}, step);
+    assert(liveShots(FALLING_PACK) && pinsLeft() == 2);
+    for (int i = 0; i < 45; i++)
+        tick((Input){0}, step);
+    assert(pinsLeft() == 1 && !game.crossing.lift && game.crossing.spill > 0);
+    assert(game.crossing.wave == gates[OUTER_WALL].lastWave && game.bombs == 3);
+    for (int i = 0; i < mission()->count; i++)
+        if (game.foes[i].type == NEST && mission()->wave[i].wave)
+            assert(game.foes[i].hp <= 0);
+    for (int i = 0; i < 140; i++)
+        tick((Input){0}, step);
+    assert(liveShots(SURGE));
+    for (int i = 0; i < mission()->count; i++)
+        if (game.foes[i].type == PIN && game.foes[i].hp > 0)
+            strike(&game.foes[i], enemyHP(PIN));
+    tick((Input){0}, step);
+    assert(!pinsLeft() && game.crossing.lift > 0); // No need to kill the flankers.
+}
+
+static void checkCarrier(void)
+{
+    for (int intercept = 0; intercept <= 1; intercept++)
+    {
+        arrive(VIADUCT);
+        for (int i = 0; i < 110; i++)
+            tick((Input){0}, step);
+        clearWave();
+        for (int i = 0; i < 440; i++)
+            tick((Input){.up = intercept, .fire = intercept}, step);
+        int ropes = 0;
+        for (int i = 0; i < mission()->count; i++)
+        {
+            Enemy e = game.foes[i];
+            if (e.tactic == FAST_ROPE && e.hp > 0)
+            {
+                assert(e.y > 0 && e.y < mission()->wave[i].drop);
+                ropes++;
+            }
+        }
+        assert(ropes == (intercept ? 0 : 2));
+        assert(game.crossing.wave == gates[VIADUCT].firstWave + 1 + intercept);
+    }
+}
+
+static void checkDredger(void)
+{
+    arrive(PUMP_ROOM);
+    // Reach the weapon over the tank using two jumps. The first surge
+    // crosses below Morby while he can fire and drop a grenade through it.
+    for (int i = 0; i < 305; i++)
+    {
+        bool climb = game.hero.onDeck && game.hero.y == 54;
+        tick((Input){.dir = game.hero.x < (i < 90 ? 9008 : 9106), .jump = !i || climb, .fire = true}, step);
+    }
+    const Enemy *tank = dredger();
+    assert(tank && tank->open > 0 && liveShots(SURGE));
+    assert(game.hero.onDeck && game.hero.y == 104 && game.gear == VULCAN);
+    int hp = tank->hp;
+    tick((Input){.duck = true, .bomb = true}, step);
+    for (int i = 0; i < 46; i++)
+        tick((Input){0}, step);
+    assert(tank->hp < hp && game.bombs == 2 && game.hero.hp == ARMOR);
+    clearWave();
+    tick((Input){0}, step);
+    assert(game.parts[1].dropped && !game.parts[2].dropped && !game.crossing.lift);
+    assert(!liveShots(SURGE) && boss()->type == WARDEN && boss()->hp == 160);
+    enter(LOST);
+    assert(!canRetryBoss());
+}
+
 static void checkCloseCombat(void)
 {
     startStage(FLOODGATE, 0);
@@ -635,6 +774,18 @@ static void checkBalance(Stage stage)
 
 static void checkArenaRetry(void)
 {
+    startStage(FLOODGATE, 0);
+    while (game.mode == PLAY && boss()->hp == mission()->bossHP)
+        tick(fight(true), step);
+    assert(game.mode == PLAY && collected() == 2 && !nextGate());
+    while (game.mode == PLAY)
+        tick((Input){0}, step);
+    assert(canRetryBoss());
+    retryBoss();
+    assert(game.mode == PLAY && game.crossing.gate == GATE_COUNT && !game.crossing.wave);
+    assert(game.parts[0].taken && game.parts[1].taken && !game.parts[2].dropped);
+    assert(boss()->hp == 160 && mission()->seconds == 255);
+
     startStage(STARBASE, 3200);
     while (game.mode == PLAY && boss()->hp == mission()->bossHP)
         tick(fight(true), step);
@@ -735,6 +886,10 @@ int main(void)
     settings.muted = true;
     checkEncounter();
     checkWalkways();
+    checkIntake();
+    checkBreach();
+    checkCarrier();
+    checkDredger();
     checkCloseCombat();
     checkGear();
     checkSpecialists();
