@@ -83,7 +83,7 @@ Press **V** at the main menu or while paused. Reloading or closing the game rese
 
 - **Display:** **Auto** (default) keeps gameplay sharp and uses the softer Arcade look for menus and cutscenes. Choose **Arcade**, **CRT TV** or **Sharp** to apply one look to every screen. **F2** cycles through all four modes.
 - **Volume:** Starts at **25%**. Select the speaker to adjust or mute the sound, or use **−** and **+** for 5% steps.
-- **Music:** Press **B** to cycle through **Heavy** (default), **Arcade**, **Original** and **Off**. Heavy and Arcade each have their own menu, Floodgate and Warden themes. Off keeps sound effects and ambience.
+- **Music:** Press **B** to cycle through **Strike** (default), **Original**, **Arcade**, **Heavy** and **Off**. Strike gives Floodgate a faster arrangement and keeps the original music everywhere else. Arcade and Heavy change the menu, Floodgate and Warden themes. Off keeps sound effects and ambience.
 - **Screen shake:** Press **S** in Settings to toggle it.
 - **Gameplay hints:** Press **H** in Settings to cycle through **Auto** (default), **Always** and **Off**. Auto remembers moves you’ve practiced or used in the campaign. Always repeats tips at later encounters. Off keeps mission objectives and hazard warnings visible.
 

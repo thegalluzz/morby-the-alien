@@ -29,7 +29,7 @@ static const Rectangle displays[DISPLAY_COUNT] = {
 static const Rectangle hintModes[HINT_MODES] = {{232, 181, 46, 26}, {282, 181, 61, 26}, {347, 181, 43, 26}};
 static double displayUntil;
 static const Rectangle musicModes[SOUNDTRACKS] = {
-    {175, 145, 48, 26}, {227, 145, 52, 26}, {283, 145, 66, 26}, {353, 145, 37, 26}};
+    {152, 145, 52, 26}, {207, 145, 64, 26}, {274, 145, 52, 26}, {329, 145, 45, 26}, {377, 145, 31, 26}};
 static Rectangle shake = {298, 82, 92, 26};
 static Rectangle back = {270, 235, 110, 27}, silent = {396, 6, 108, 22};
 static Rectangle bindings = {132, 235, 124, 27}, pauseKeys = {192, 175, 128, 28};
@@ -673,7 +673,7 @@ static void volumeControl(void)
 static void settingsPanel(void)
 {
     DrawRectangle(0, 0, WIDTH, HEIGHT, Fade(INK, .42f));
-    panel(107, 6, 298, 270);
+    panel(94, 6, 324, 270);
     label("SETTINGS", 256, 15, 2, AMBER, true);
     label(touch ? "DISPLAY" : "DISPLAY F2", 122, 48, 1, CREAM, false);
     for (int i = 0; i < DISPLAY_COUNT; i++)
@@ -691,8 +691,8 @@ static void settingsPanel(void)
     button(optionsVolume.mute, TextFormat("%s%s", silentVolume() ? "UNMUTE" : "MUTE", touch ? "" : " M"), false);
     button(shake, TextFormat("SHAKE %s%s", settings.screenShake ? "ON" : "OFF", touch ? "" : " S"), false);
     volumeSlider(&optionsVolume, 124);
-    static const char *tracks[] = {"HEAVY", "ARCADE", "ORIGINAL", "OFF"};
-    label(touch ? "MUSIC" : "MUSIC B", 122, 153, 1, CREAM, false);
+    static const char *tracks[] = {"STRIKE", "ORIGINAL", "ARCADE", "HEAVY", "OFF"};
+    label(touch ? "MUSIC" : "MUSIC B", 104, 153, 1, CREAM, false);
     for (int i = 0; i < SOUNDTRACKS; i++)
         button(musicModes[i], tracks[i], settings.soundtrack == (Soundtrack)i);
     static const char *names[] = {"AUTO", "ALWAYS", "OFF"};

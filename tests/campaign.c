@@ -26,7 +26,10 @@ static float mixLevel(int blocks)
 
 static void checkSoundtracks(void)
 {
-    assert(settings.soundtrack == MUSIC_HEAVY);
+    assert(settings.soundtrack == MUSIC_STRIKE);
+    assert(tempo((Arrangement){.track = RUN, .stage = FLOODGATE, .soundtrack = MUSIC_STRIKE}) == 144);
+    assert(tempo((Arrangement){.track = RUN, .stage = STARBASE, .soundtrack = MUSIC_STRIKE}) == 134);
+    assert(tempo((Arrangement){.track = DUEL, .stage = FLOODGATE, .soundtrack = MUSIC_STRIKE}) == 138);
     assert(tempo((Arrangement){.track = MENU, .soundtrack = MUSIC_HEAVY}) == 108);
     assert(tempo((Arrangement){.track = RUN, .soundtrack = MUSIC_HEAVY}) == 148);
     assert(tempo((Arrangement){.track = DUEL, .soundtrack = MUSIC_HEAVY, .phase = 1}) == 178);
@@ -55,6 +58,8 @@ static void checkSoundtracks(void)
     float heavy = mixLevel(256);
     printf("Title mix RMS: ambience %.3f, original %.3f, arcade %.3f, heavy %.3f\n", river, original, arcade, heavy);
     assert(original > 2 * river && arcade > 2 * river && heavy > 2 * river);
+    settings.soundtrack = MUSIC_STRIKE;
+    updateAudio();
 }
 
 static void checkOpening(void)

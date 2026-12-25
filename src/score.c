@@ -15,6 +15,8 @@ static const Chord changes[STAGES][8] = {
 
 int tempo(Arrangement song)
 {
+    if (song.soundtrack == MUSIC_STRIKE && song.track == RUN && song.stage == FLOODGATE)
+        return 144;
     if (song.soundtrack == MUSIC_HEAVY)
     {
         if (song.track == MENU) return 108;
@@ -73,6 +75,114 @@ static void landscape(Stage stage, int bar, int s)
         ambience(BOOM, .54f, .11f, -.55f);
 }
 
+static void floodgateRiff(Chord c, int bar, int s, bool brass)
+{
+    int r = c.root;
+    if (s == 2 || s == 6 || s == 11 || s == 14)
+        note(PLUCK, r + (s == 2 ? 7 : s == 6 ? 12 : s == 11 ? c.third : 7), .13f, .37f, .27f);
+    if (brass && (s == 0 || s == 3 || (s == 8 && bar % 2 == 0)))
+        note(BRASS, r + (s == 3 ? c.third : s == 8 ? 7 : 0), .15f, -.27f, s == 8 ? .65f : .25f);
+}
+
+static void strikeDrums(int b, int s, float unit, bool thin, bool push)
+{
+    if (s == 0 || s == 10 || (s == 6 && !thin) || (s == 8 && !(b % 2)) ||
+        (s == 3 && b % 2) || (s == 14 && push))
+        note(KICK, 1, s % 4 ? .267f : .32f, 0, 0);
+    if (s == 4 || s == 12)
+    {
+        note(SNARE, -1, .21f, -.08f, 0);
+        note(MARCH_SNARE, 0, .125f, .08f, 0);
+    }
+    else if ((s == 7 && b % 2) || (s == 15 && b % 2 == 0) || (b == 3 && s > 12))
+        note(MARCH_SNARE, 1, s == 15 ? .115f : .071f, -.19f, .095f);
+    if (!s && !b && !thin)
+        note(CRASH, -2, .14f, -.4f, 0);
+    else if (s == 14 && b % 4 == 3)
+        note(CRASH, 0, .09f, .37f, unit * 2);
+    else if (!(s % 2) || (!thin && s % 8 == 3))
+        note(HAT, s % 4 ? 1 : -2, s % 4 == 2 ? .101f : .062f, .38f, 0);
+    if (thin && (s == 0 || s == 6 || s == 10))
+        note(TOM, s == 10 ? 0 : -5, .164f, -.31f, 0);
+}
+
+// Strike keeps Floodgate's eight-bar changes. The plucked riff gives way
+// to a longer horn line, then returns over a moving string part.
+static void strikeScore(int bar, int s, float unit)
+{
+    enum { OPEN, THEME, CHASE, BREAKDOWN, CLIMB, RETURN, SECTIONS };
+    int section = bar / 8 % SECTIONS, b = bar % 8;
+    Chord c = changes[FLOODGATE][b];
+    int r = c.root;
+    bool theme = section == THEME || section == RETURN;
+    bool thin = section == BREAKDOWN && b < 4;
+
+    // Drop the band out on the last beat for a snare pickup and descending toms.
+    if (b == 7 && s >= 12)
+    {
+        if (s == 12 || s == 13)
+            note(MARCH_SNARE, 0, s == 12 ? .26f : .14f, -.09f, 0);
+        else
+            note(TOM, s == 14 ? 1 : -5, .226f, s == 14 ? .35f : -.32f, 0);
+        return;
+    }
+    strikeDrums(b, s, unit, thin, theme || section == CHASE);
+
+    if (s == 0 || s == 3 || s == 6 || s == 8 || s == 10 || s == 14)
+    {
+        int pitch = r + (s == 10 ? 7 : s == 14 ? (b % 2 ? 7 : 12) : 0);
+        note(BASS, pitch, .21f, 0, unit * (s < 6 ? 2.53f : 1.65f));
+        if (!thin && (s == 0 || s == 6 || s == 8))
+            note(GUITAR, r, .058f, -.51f, unit * 1.34f);
+    }
+    if (!s && (b % 4 == 0 || b % 4 == 3 || theme) && !thin)
+        pad(c, .077f);
+
+    if (!theme && section != CLIMB)
+        floodgateRiff(c, bar, s, !thin);
+    if (thin) return;
+
+    // Low bows play a repeating 3+3+2 accent under the straight backbeat.
+    if (section != OPEN || b >= 4)
+    {
+        bool accent = s % 8 == 0 || s % 8 == 3 || s % 8 == 6;
+        if (accent || (section == CHASE && s % 8 == 5))
+        {
+            int pitch = r - 12 + (s % 8 == 3 ? 7 : s == 14 ? c.third : 0);
+            note(SHORT_STRINGS, pitch, s % 8 ? .113f : .143f, -.35f, unit * 1.85f);
+            if (section == RETURN || section == CLIMB)
+                note(SHORT_STRINGS, pitch + 12, .085f, .42f, unit * 1.6f);
+        }
+    }
+    if (!theme && section != CLIMB) return;
+
+    // Each group of four entries is one bar: onset, offset from C4,
+    // length in sixteenths. Let the held notes stretch across the snare.
+    typedef struct { int step, pitch, length; } Hit;
+    static const Hit line[8][4] = {
+        {{0, 2, 3}, {3, 5, 3}, {6, 9, 7}, {14, 7, 2}},
+        {{0, 5, 5}, {6, 4, 2}, {8, 2, 6}, {14, 0, 2}},
+        {{0, 2, 6}, {6, 5, 2}, {8, 9, 3}, {11, 10, 5}},
+        {{0, 7, 7}, {8, 4, 3}, {11, 5, 2}, {13, 7, 3}},
+        {{0, 9, 6}, {6, 7, 2}, {8, 5, 3}, {11, 2, 5}},
+        {{0, 5, 3}, {3, 9, 3}, {6, 12, 7}, {14, 9, 2}},
+        {{0, 10, 6}, {6, 9, 2}, {8, 7, 5}, {14, 5, 2}},
+        {{0, 4, 5}, {5, 2, 1}, {6, 1, 4}, {10, -3, 2}}
+    };
+    for (int i = 0; i < 4; i++)
+    {
+        Hit hit = line[b][i];
+        if (hit.step != s) continue;
+        float duration = unit * (hit.length - .18f);
+        if (section == CLIMB)
+            note(STRINGS, hit.pitch, .154f, .21f, duration);
+        else
+            note(BRASS, hit.pitch, hit.length >= 5 ? .176f : .148f, -.12f, duration);
+        if (section == RETURN || (section == CLIMB && b >= 4))
+            note(BRASS, hit.pitch - 12, .112f, .27f, duration);
+    }
+}
+
 static void missionScore(Arrangement song, int bar, int s)
 {
     Stage stage = song.stage;
@@ -104,10 +214,7 @@ static void missionScore(Arrangement song, int bar, int s)
     switch (stage)
     {
     case FLOODGATE:
-        if (s == 2 || s == 6 || s == 11 || s == 14)
-            note(PLUCK, r + (s == 2 ? 7 : s == 6 ? 12 : s == 11 ? c.third : 7), .13f, .37f, .27f);
-        if (!duel && (s == 0 || s == 3 || (s == 8 && bar % 2 == 0)))
-            note(BRASS, r + (s == 3 ? c.third : s == 8 ? 7 : 0), .15f, -.27f, s == 8 ? .65f : .25f);
+        floodgateRiff(c, bar, s, !duel);
         break;
     case STARBASE:
         if (s % 2 == 0 || s == 7 || s == 13)
@@ -176,6 +283,11 @@ void scoreStep(Arrangement song, int step)
         landscape(song.stage, bar, s);
     if (song.track == DUEL && !step)
         ambience(BOSS_CALL, .88f + song.stage * .08f, .34f, 0);
+    if (song.soundtrack == MUSIC_STRIKE && song.track == RUN && song.stage == FLOODGATE)
+    {
+        strikeScore(bar, s, 15.f / tempo(song));
+        return;
+    }
     if (song.soundtrack == MUSIC_HEAVY)
     {
         heavyStep(song, bar, s);

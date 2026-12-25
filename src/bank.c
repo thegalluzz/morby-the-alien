@@ -20,7 +20,7 @@ static const float duration[SOUND_COUNT] = {
     [STOMP_KICK] = .43f, [MARCH_SNARE] = .42f, [CRASH] = 1.65f, [PICK_BASS] = 1.15f,
     [HORN] = 2.4f, [POWER_CHORD] = 1.6f, [LEAD_GUITAR] = 2.6f,
     [RIFF_LEFT] = 1.95f, [RIFF_RIGHT] = 1.95f, [GRIT_BASS] = 1.8f,
-    [STEEL_SNARE] = .5f, [FEEDBACK] = 3.2f, [BRAKE_DRUM] = .8f
+    [STEEL_SNARE] = .5f, [FEEDBACK] = 3.2f, [BRAKE_DRUM] = .8f, [SHORT_STRINGS] = .54f
 };
 
 static float wave(float cycles) { return sinf(2 * PI * cycles); }
@@ -265,6 +265,12 @@ static float synth(Cue id, float t, float u, Noise *n)
     case BRAKE_DRUM:
         return (.62f * wave(423 * t) + .68f * wave(713 * t) + .34f * wave(1354 * t) +
                 (wave(2507 * t) + mid + high) * expf(-48 * t)) * expf(-8 * t);
+    case SHORT_STRINGS:
+        // A tight bow attack for the chase rhythm, close in tone to STRINGS.
+        p = z + .064f * rise(t, 84);
+        return (wave(.994f * p) + wave(1.005f * p) + .78f * wave(p) + .75f * wave(2 * p) +
+                .46f * wave(3.008f * p) + .29f * wave(3.984f * p) + .21f * wave(5.02f * p) +
+                .44f * mid * expf(-40 * t)) * rise(t, 112) * expf(-11 * t);
     default:
         return 0;
     }

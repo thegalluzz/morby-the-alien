@@ -76,6 +76,8 @@ static Arrangement arrangement(void)
     else if (mode == ESCAPED)
         track = PAYDAY;
     Soundtrack soundtrack = settings.soundtrack;
+    if (soundtrack == MUSIC_STRIKE && !(game.stage == FLOODGATE && track == RUN))
+        soundtrack = MUSIC_ORIGINAL;
     if ((soundtrack == MUSIC_HEAVY || soundtrack == MUSIC_ARCADE) && track != MENU &&
         !(game.stage == FLOODGATE && (track == RUN || track == DUEL)))
         soundtrack = MUSIC_ORIGINAL;
@@ -131,7 +133,9 @@ void note(Cue id, int semitones, float level, float pan, float seconds)
     if (current.soundtrack == MUSIC_OFF)
         return;
     // Leave room for gunfire, and keep the title quieter than the mission.
-    if (current.soundtrack == MUSIC_ARCADE)
+    if (current.soundtrack == MUSIC_STRIKE)
+        level *= .80f;
+    else if (current.soundtrack == MUSIC_ARCADE)
         level *= current.track == MENU ? .76f : .89f;
     else if (current.soundtrack == MUSIC_HEAVY)
         level *= current.track == DUEL ? .98f : .85f;
