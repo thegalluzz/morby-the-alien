@@ -2,10 +2,6 @@
 
 // Each bar has 16 steps. Pitches are semitone offsets from C, with the
 // tonic and quality of each chord shared by the bass, pads and lead.
-typedef struct
-{
-    int root, third;
-} Chord;
 static const Chord changes[STAGES][8] = {
     [FLOODGATE] = {{2, 3}, {2, 3}, {-2, 4}, {0, 4}, {2, 3}, {5, 4}, {-5, 3}, {-3, 4}},
     [STARBASE] = {{-5, 3}, {-5, 3}, {-2, 4}, {-4, 4}, {-5, 3}, {3, 4}, {0, 3}, {2, 4}},
@@ -15,8 +11,12 @@ static const Chord changes[STAGES][8] = {
 
 int tempo(Arrangement song)
 {
-    if (song.soundtrack == MUSIC_STRIKE && song.track == RUN && song.stage == FLOODGATE)
-        return 144;
+    if (song.track == RUN && song.stage == FLOODGATE)
+    {
+        if (song.soundtrack == MUSIC_OVERDRIVE) return 154;
+        if (song.soundtrack == MUSIC_PURSUIT) return 160;
+        if (song.soundtrack == MUSIC_STRIKE) return 144;
+    }
     if (song.soundtrack == MUSIC_HEAVY)
     {
         if (song.track == MENU) return 108;
@@ -110,11 +110,10 @@ static void strikeDrums(int b, int s, float unit, bool thin, bool push)
 // to a longer horn line, then returns over a moving string part.
 static void strikeScore(int bar, int s, float unit)
 {
-    enum { OPEN, THEME, CHASE, BREAKDOWN, CLIMB, RETURN, SECTIONS };
     int section = bar / 8 % SECTIONS, b = bar % 8;
     Chord c = changes[FLOODGATE][b];
     int r = c.root;
-    bool theme = section == THEME || section == RETURN;
+    bool theme = section == THEME || section == FINALE;
     bool thin = section == BREAKDOWN && b < 4;
 
     // Drop the band out on the last beat for a snare pickup and descending toms.
@@ -143,19 +142,23 @@ static void strikeScore(int bar, int s, float unit)
     if (thin) return;
 
     // Low bows play a repeating 3+3+2 accent under the straight backbeat.
-    if (section != OPEN || b >= 4)
+    if (section != OPENING_RIFF || b >= 4)
     {
         bool accent = s % 8 == 0 || s % 8 == 3 || s % 8 == 6;
         if (accent || (section == CHASE && s % 8 == 5))
         {
             int pitch = r - 12 + (s % 8 == 3 ? 7 : s == 14 ? c.third : 0);
             note(SHORT_STRINGS, pitch, s % 8 ? .113f : .143f, -.35f, unit * 1.85f);
-            if (section == RETURN || section == CLIMB)
+            if (section == FINALE || section == CLIMB)
                 note(SHORT_STRINGS, pitch + 12, .085f, .42f, unit * 1.6f);
         }
     }
-    if (!theme && section != CLIMB) return;
+    if (theme || section == CLIMB)
+        strikeLead(b, s, unit, section == CLIMB, section == FINALE || (section == CLIMB && b >= 4));
+}
 
+void strikeLead(int b, int s, float unit, bool strings, bool octave)
+{
     // Each group of four entries is one bar: onset, offset from C4,
     // length in sixteenths. Let the held notes stretch across the snare.
     typedef struct { int step, pitch, length; } Hit;
@@ -174,11 +177,11 @@ static void strikeScore(int bar, int s, float unit)
         Hit hit = line[b][i];
         if (hit.step != s) continue;
         float duration = unit * (hit.length - .18f);
-        if (section == CLIMB)
+        if (strings)
             note(STRINGS, hit.pitch, .154f, .21f, duration);
         else
             note(BRASS, hit.pitch, hit.length >= 5 ? .176f : .148f, -.12f, duration);
-        if (section == RETURN || (section == CLIMB && b >= 4))
+        if (octave)
             note(BRASS, hit.pitch - 12, .112f, .27f, duration);
     }
 }
@@ -283,9 +286,12 @@ void scoreStep(Arrangement song, int step)
         landscape(song.stage, bar, s);
     if (song.track == DUEL && !step)
         ambience(BOSS_CALL, .88f + song.stage * .08f, .34f, 0);
-    if (song.soundtrack == MUSIC_STRIKE && song.track == RUN && song.stage == FLOODGATE)
+    if (floodgateMix(song.soundtrack) && song.track == RUN && song.stage == FLOODGATE)
     {
-        strikeScore(bar, s, 15.f / tempo(song));
+        if (song.soundtrack == MUSIC_STRIKE)
+            strikeScore(bar, s, 15.f / tempo(song));
+        else
+            chaseStep(song, bar, s, changes[FLOODGATE][bar % 8], changes[FLOODGATE][(bar + 1) % 8].root);
         return;
     }
     if (song.soundtrack == MUSIC_HEAVY)

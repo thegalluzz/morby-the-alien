@@ -16,7 +16,7 @@ typedef struct
     Rectangle less, track, more, mute;
 } VolumeControls;
 static const VolumeControls optionsVolume = {
-    {122, 111, 28, 27}, {154, 111, 204, 27}, {362, 111, 28, 27}, {229, 82, 65, 26}};
+    {122, 101, 28, 27}, {154, 101, 204, 27}, {362, 101, 28, 27}, {229, 74, 65, 26}};
 static const VolumeControls quickVolume = {
     {289, 4, 23, 24}, {313, 4, 86, 24}, {400, 4, 23, 24}, {427, 4, 23, 24}};
 static const Rectangle audioButton = {412, 6, 65, 22}, volumeBar = {288, 3, 190, 26}, closeVolume = {454, 4, 23, 24};
@@ -25,14 +25,15 @@ static double volumeUntil;
 
 static const char *displayNames[DISPLAY_COUNT] = {"AUTO", "ARCADE", "CRT TV", "SHARP"};
 static const Rectangle displays[DISPLAY_COUNT] = {
-    {188, 40, 40, 26}, {232, 40, 52, 26}, {288, 40, 51, 26}, {343, 40, 47, 26}};
-static const Rectangle hintModes[HINT_MODES] = {{232, 181, 46, 26}, {282, 181, 61, 26}, {347, 181, 43, 26}};
+    {188, 33, 40, 26}, {232, 33, 52, 26}, {288, 33, 51, 26}, {343, 33, 47, 26}};
+static const Rectangle hintModes[HINT_MODES] = {{232, 189, 46, 26}, {282, 189, 61, 26}, {347, 189, 43, 26}};
 static double displayUntil;
 static const Rectangle musicModes[SOUNDTRACKS] = {
-    {152, 145, 52, 26}, {207, 145, 64, 26}, {274, 145, 52, 26}, {329, 145, 45, 26}, {377, 145, 31, 26}};
-static Rectangle shake = {298, 82, 92, 26};
-static Rectangle back = {270, 235, 110, 27}, silent = {396, 6, 108, 22};
-static Rectangle bindings = {132, 235, 124, 27}, pauseKeys = {192, 175, 128, 28};
+    {180, 130, 77, 26}, {261, 130, 67, 26}, {332, 130, 58, 26},
+    {180, 157, 65, 26}, {249, 157, 53, 26}, {306, 157, 45, 26}, {355, 157, 35, 26}};
+static Rectangle shake = {298, 74, 92, 26};
+static Rectangle back = {270, 239, 110, 27}, silent = {396, 6, 108, 22};
+static Rectangle bindings = {132, 239, 124, 27}, pauseKeys = {192, 175, 128, 28};
 static Rectangle keyboardTab = {171, 15, 137, 27}, touchTab = {312, 15, 72, 27}, closeKeys = {399, 15, 90, 27};
 static bool controlsOpen, showTouch;
 static bool settingsOpen, dragging;
@@ -673,9 +674,9 @@ static void volumeControl(void)
 static void settingsPanel(void)
 {
     DrawRectangle(0, 0, WIDTH, HEIGHT, Fade(INK, .42f));
-    panel(94, 6, 324, 270);
-    label("SETTINGS", 256, 15, 2, AMBER, true);
-    label(touch ? "DISPLAY" : "DISPLAY F2", 122, 48, 1, CREAM, false);
+    panel(107, 3, 298, 277);
+    label("SETTINGS", 256, 10, 2, AMBER, true);
+    label(touch ? "DISPLAY" : "DISPLAY F2", 122, 41, 1, CREAM, false);
     for (int i = 0; i < DISPLAY_COUNT; i++)
     {
         Rectangle r = displays[i];
@@ -685,23 +686,23 @@ static void settingsPanel(void)
     }
     label(settings.display == DISPLAY_AUTO ? "SHARP GAMEPLAY / ARCADE MENUS + CUTSCENES"
                                            : TextFormat("%s ON ALL SCREENS", displayNames[settings.display]),
-          256, 70, 1, MINT, true);
-    label("VOLUME", 122, 90, 1, CREAM, false);
-    label(TextFormat("%d%%", settings.volume), 196, 90, 1, MINT, true);
+          256, 61, 1, MINT, true);
+    label("VOLUME", 122, 82, 1, CREAM, false);
+    label(TextFormat("%d%%", settings.volume), 196, 82, 1, MINT, true);
     button(optionsVolume.mute, TextFormat("%s%s", silentVolume() ? "UNMUTE" : "MUTE", touch ? "" : " M"), false);
     button(shake, TextFormat("SHAKE %s%s", settings.screenShake ? "ON" : "OFF", touch ? "" : " S"), false);
-    volumeSlider(&optionsVolume, 124);
-    static const char *tracks[] = {"STRIKE", "ORIGINAL", "ARCADE", "HEAVY", "OFF"};
-    label(touch ? "MUSIC" : "MUSIC B", 104, 153, 1, CREAM, false);
+    volumeSlider(&optionsVolume, 114);
+    static const char *tracks[] = {"OVERDRIVE", "PURSUIT", "STRIKE", "ORIGINAL", "ARCADE", "HEAVY", "OFF"};
+    label(touch ? "MUSIC" : "MUSIC B", 122, 152, 1, CREAM, false);
     for (int i = 0; i < SOUNDTRACKS; i++)
         button(musicModes[i], tracks[i], settings.soundtrack == (Soundtrack)i);
     static const char *names[] = {"AUTO", "ALWAYS", "OFF"};
     static const char *help[] = {"HIDE EACH TIP ONCE YOU USE THE MOVE", "REPEAT TIPS AT EACH ENCOUNTER",
                                  "ONLY SHOW OBJECTIVES AND WARNINGS"};
-    label(touch ? "GAMEPLAY HINTS" : "GAMEPLAY HINTS H", 122, 189, 1, CREAM, false);
+    label(touch ? "GAMEPLAY HINTS" : "GAMEPLAY HINTS H", 122, 197, 1, CREAM, false);
     for (int i = 0; i < HINT_MODES; i++)
         button(hintModes[i], names[i], settings.hints == (HintMode)i);
-    label(help[settings.hints], 256, 214, 1, MINT, true);
+    label(help[settings.hints], 256, 220, 1, MINT, true);
     button(bindings, touch ? "CONTROLS" : "CONTROLS  C", false);
     button(back, touch ? "BACK" : "BACK  ESC", true);
 }

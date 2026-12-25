@@ -20,7 +20,8 @@ static const float duration[SOUND_COUNT] = {
     [STOMP_KICK] = .43f, [MARCH_SNARE] = .42f, [CRASH] = 1.65f, [PICK_BASS] = 1.15f,
     [HORN] = 2.4f, [POWER_CHORD] = 1.6f, [LEAD_GUITAR] = 2.6f,
     [RIFF_LEFT] = 1.95f, [RIFF_RIGHT] = 1.95f, [GRIT_BASS] = 1.8f,
-    [STEEL_SNARE] = .5f, [FEEDBACK] = 3.2f, [BRAKE_DRUM] = .8f, [SHORT_STRINGS] = .54f
+    [STEEL_SNARE] = .5f, [FEEDBACK] = 3.2f, [BRAKE_DRUM] = .8f, [SHORT_STRINGS] = .54f,
+    [CLEAN_GUITAR] = .82f, [SYNTH_BASS] = 1.15f, [RIDE] = .96f
 };
 
 static float wave(float cycles) { return sinf(2 * PI * cycles); }
@@ -271,6 +272,23 @@ static float synth(Cue id, float t, float u, Noise *n)
         return (wave(.994f * p) + wave(1.005f * p) + .78f * wave(p) + .75f * wave(2 * p) +
                 .46f * wave(3.008f * p) + .29f * wave(3.984f * p) + .21f * wave(5.02f * p) +
                 .44f * mid * expf(-40 * t)) * rise(t, 112) * expf(-11 * t);
+    case CLEAN_GUITAR:
+        // A clipped strum on the two upper strings, with the pick noise
+        // and bright upper partials dying away before the chord.
+        p = .25f * z + .07f * rise(t, 130);
+        return tanhf(.73f * wave(2 * p) + .57f * wave(2.997f * p) + .35f * wave(4.01f * p) +
+                     (.52f * wave(6.02f * p) + .31f * wave(10 * p) + .18f * wave(14 * p) +
+                      .28f * mid) * expf(-38 * t)) * rise(t, 740) * expf(-7 * t);
+    case SYNTH_BASS:
+        // Keep the sub octave steady while the harmonics close down.
+        p = .25f * z + .1f * rise(t, 110);
+        return (wave(.125f * z) + .85f * wave(p) +
+                tanhf((wave(2 * p) + .6f * wave(3.008f * p) + .36f * wave(4 * p)) *
+                      (1.42f * expf(-15 * t) + .28f))) * rise(t, 460) * expf(-2.7f * t);
+    case RIDE:
+        return ((high + .23f * mid) * expf(-6 * t) +
+                (.39f * wave(2761 * t + .75f * wave(831 * t)) + .29f * wave(4037 * t) +
+                 .31f * wave(5719 * t)) * expf(-14 * t)) * rise(t, 570);
     default:
         return 0;
     }

@@ -25,6 +25,18 @@ typedef struct
     Soundtrack soundtrack;
 } Arrangement;
 
+typedef struct
+{
+    int root, third;
+} Chord;
+
+typedef enum { OPENING_RIFF, THEME, CHASE, BREAKDOWN, CLIMB, FINALE, SECTIONS } Section;
+
+static inline bool floodgateMix(Soundtrack track)
+{
+    return track == MUSIC_OVERDRIVE || track == MUSIC_PURSUIT || track == MUSIC_STRIKE;
+}
+
 void buildBank(Sample bank[SOUND_COUNT]);
 void initMixer(void);
 void mixAudio(void *data, unsigned frames);
@@ -33,6 +45,8 @@ int tempo(Arrangement song);
 void scoreStep(Arrangement song, int step);
 void arcadeStep(Arrangement song, int bar, int s);
 void heavyStep(Arrangement song, int bar, int s);
+void chaseStep(Arrangement song, int bar, int s, Chord c, int nextRoot);
+void strikeLead(int b, int s, float unit, bool strings, bool octave);
 // GRIT_BASS is sampled at C1, other bass and rhythm guitars at C2, leads at C4.
 void note(Cue id, int semitones, float level, float pan, float seconds);
 void ambience(Cue id, float pitch, float level, float pan);

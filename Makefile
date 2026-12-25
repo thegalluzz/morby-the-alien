@@ -18,7 +18,7 @@ WEB_LIBS = -L ./lib/webassembly/ -lraylib
 
 # Source and output
 SRC = ./src/main.c ./src/floodgate.c ./src/missions.c ./src/arsenal.c ./src/scene.c ./src/interface.c ./src/cinema.c \
-       ./src/screen.c ./src/audio.c ./src/bank.c ./src/score.c ./src/arcade.c ./src/heavy.c ./src/sluice.c
+       ./src/screen.c ./src/audio.c ./src/bank.c ./src/score.c ./src/arcade.c ./src/heavy.c ./src/chase.c ./src/sluice.c
 OUT = builds/windows/game.exe
 WEB_OUT = ./builds/web/game.html
 
