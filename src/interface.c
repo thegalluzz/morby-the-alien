@@ -2,9 +2,9 @@
 #include "sluice.h"
 
 bool touch;
-enum { NEW_GAME, TUTORIAL, OPTIONS, REPLAY_OPENING };
+enum { NEW_GAME, TUTORIAL, OPTIONS, CONTROLS, REPLAY_OPENING };
 static const Rectangle choices[] = {{244, 130, 246, 33}, {244, 166, 246, 33},
-                                    {244, 201, 246, 33}, {244, 236, 246, 31}};
+                                    {244, 201, 246, 30}, {244, 232, 246, 27}, {244, 259, 246, 26}};
 static int selection;
 static bool canReplay;
 static Rectangle action = {185, 127, 142, 28};
@@ -28,7 +28,10 @@ static const Rectangle displays[DISPLAY_COUNT] = {
     {188, 53, 40, 26}, {232, 53, 52, 26}, {288, 53, 51, 26}, {343, 53, 47, 26}};
 static double displayUntil;
 static Rectangle music = {204, 152, 88, 27}, shake = {298, 152, 92, 27};
-static Rectangle back = {201, 213, 110, 27}, silent = {396, 6, 108, 22};
+static Rectangle back = {270, 213, 110, 27}, silent = {396, 6, 108, 22};
+static Rectangle bindings = {132, 213, 124, 27}, pauseKeys = {192, 175, 128, 28};
+static Rectangle keyboardTab = {171, 15, 137, 27}, touchTab = {312, 15, 72, 27}, closeKeys = {399, 15, 90, 27};
+static bool controlsOpen, showTouch;
 static bool settingsOpen, dragging;
 static Rectangle skip = {8, 6, 75, 22}, pauseButton = {482, 6, 23, 22};
 static Rectangle pad[] = {{6, 244, 40, 40},   {51, 244, 40, 40},  {96, 244, 40, 40},
@@ -252,6 +255,15 @@ static void showSettings(bool open)
     cue(BLIP);
 }
 
+static void openControls(void)
+{
+    controlsOpen = true;
+    showTouch = touch;
+    volumeUntil = displayUntil = 0;
+    dragging = false;
+    cue(BLIP);
+}
+
 static void selectDisplay(DisplayMode mode)
 {
     settings.display = mode;
@@ -262,6 +274,11 @@ static void selectDisplay(DisplayMode mode)
 
 static void adjustSettings(const bool *key)
 {
+    if (clicked(bindings) || key[KEY_C])
+    {
+        openControls();
+        return;
+    }
     if (clicked(back) || key[KEY_ESCAPE] || key[KEY_ENTER] || key[KEY_V])
     {
         showSettings(false);
@@ -286,7 +303,7 @@ static void adjustSettings(const bool *key)
 
 static void selectMenu(const bool *key, bool mouseMoved)
 {
-    int count = canReplay ? 4 : 3;
+    int count = canReplay ? 5 : 4;
     // A parked pointer must not override arrow navigation or a return from Settings.
     if (mouseMoved)
         for (int i = 0; i < count; i++)
@@ -299,14 +316,16 @@ static void selectMenu(const bool *key, bool mouseMoved)
         cue(BLIP);
     }
     int choice = key[KEY_ENTER] ? selection : -1;
-    const int shortcuts[] = {KEY_M, KEY_T, KEY_V, KEY_R};
+    const int shortcuts[] = {KEY_M, KEY_T, KEY_V, KEY_C, KEY_R};
     for (int i = 0; i < count; i++)
         if (key[shortcuts[i]] || clicked(choices[i]))
             choice = i;
     if (choice < 0)
         return;
     selection = NEW_GAME;
-    if (choice == OPTIONS)
+    if (choice == CONTROLS)
+        openControls();
+    else if (choice == OPTIONS)
         showSettings(true);
     else if (choice == TUTORIAL)
         resetGame(PRACTICE);
@@ -348,7 +367,25 @@ void handleInput(Input *input)
     bool key[512] = {0};
     for (int k = GetKeyPressed(); k; k = GetKeyPressed())
         if (k > 0 && k < 512)
+        {
             key[k] = true;
+            if (game.mode == BRIEFING || game.mode == PAUSE)
+                touch = false;
+        }
+    if (controlsOpen)
+    {
+        blockClick = true;
+        if (key[KEY_ESCAPE] || key[KEY_ENTER] || key[KEY_C] || clicked(closeKeys))
+            controlsOpen = false;
+        else if (key[KEY_LEFT] || clicked(keyboardTab))
+            showTouch = false;
+        else if (key[KEY_RIGHT] || clicked(touchTab))
+            showTouch = true;
+        else
+            return;
+        cue(BLIP);
+        return;
+    }
     if (key[KEY_F2])
         selectDisplay((settings.display + 1) % DISPLAY_COUNT);
     if (settingsOpen)
@@ -390,6 +427,11 @@ void handleInput(Input *input)
     bool pause = key[KEY_P] || cancel || clicked(pauseButton);
     if (game.mode == PAUSE)
     {
+        if (clicked(pauseKeys) || key[KEY_C])
+        {
+            openControls();
+            return;
+        }
         if (pause || enterKey || clicked(resume))
         {
             game.mode = game.beforePause;
@@ -637,6 +679,7 @@ static void settingsPanel(void)
     button(music, settings.musicOff ? "MUSIC OFF" : "MUSIC ON", false);
     button(shake, settings.screenShake ? "SHAKE ON" : "SHAKE OFF", false);
     label(touch ? "DRAG TO ADJUST VOLUME" : "ARROWS VOLUME   M MUTE   B MUSIC   S SHAKE", 256, 191, 1, CREAM, true);
+    button(bindings, touch ? "CONTROLS" : "CONTROLS  C", false);
     button(back, touch ? "BACK" : "BACK  ESC", true);
 }
 static void bar(int x, int y, int w, float f)
@@ -646,21 +689,57 @@ static void bar(int x, int y, int w, float f)
     DrawRectangle(x, y, w * f, 5, (Color){255, 105, 38, 255});
     DrawRectangle(x, y, w * f, 1, CREAM);
 }
-static void strip(void)
+static void controlsPanel(void)
 {
-    panel(33, 260, 446, 21);
-    label("W S AIM / DUCK   SPACE JUMP   J / CLICK FIRE   E / RIGHT CLICK GRENADE", 256, 267, 1, CREAM, true);
+    static const char *rows[][3] = {
+        {"MOVE", "A D / LEFT RIGHT", "LEFT / RIGHT"},
+        {"JUMP", "SPACE", "JUMP"},
+        {"CROUCH", "HOLD S / DOWN", "HOLD DUCK"},
+        {"AIM UP", "W / UP", "DRAG FIRE UP"},
+        {"FIRE", "J / LEFT CLICK", "HOLD FIRE"},
+        {"AIM AND FIRE", "HOLD LEFT CLICK", "DRAG FIRE"},
+        {"GRENADE", "E / RIGHT CLICK", "BOMB"},
+        {"SLIDE KICK", "S + SPACE", "DUCK + JUMP"},
+        {"DROP THROUGH", "S + SPACE", "DUCK + JUMP"},
+        {"SHOOT DOWN", "S + J", "DUCK + FIRE"},
+        {"ROLL / DROP", "S + E", "DUCK + BOMB"},
+        {"KNIFE COMBO", "HOLD J UP CLOSE", "FIRE UP CLOSE"},
+        {"PAUSE", "P / ESC", "PAUSE ICON"},
+        {"REPAIR / LAUNCH", "E / ENTER", "TAP ACTION"}
+    };
+    DrawRectangle(0, 0, WIDTH, HEIGHT, Fade(INK, .65f));
+    panel(10, 6, 492, 274);
+    label("CONTROLS", 26, 19, 2, AMBER, false);
+    button(keyboardTab, "KEYBOARD + MOUSE", !showTouch);
+    button(touchTab, "TOUCH", showTouch);
+    button(closeKeys, touch ? "BACK" : "BACK ESC", false);
+    for (int i = 0; i < 14; i++)
+    {
+        int x = i < 7 ? 23 : 263, y = 49 + 21 * (i % 7);
+        plate((Rectangle){x + 107, y, 119, 20}, i == 2 ? VERMILION : IRON);
+        label(rows[i][0], x, y + 5, 1, i == 2 ? AMBER : CREAM, false);
+        label(rows[i][showTouch ? 2 : 1], x + 166, y + 5, 1, i == 2 ? CREAM : MINT, true);
+    }
+    DrawRectangle(23, 201, 466, 1, Fade(AMBER, .6f));
+    drawMoveGuide();
+    label("CROUCH", 91, 214, 1, AMBER, false);
+    label("DODGE HIGH FIRE", 91, 230, 1, CREAM, false);
+    label("ON GROUND", 257, 214, 1, AMBER, false);
+    label("SLIDE OR ROLL", 257, 230, 1, CREAM, false);
+    label("ON A DECK", 407, 214, 1, AMBER, false);
+    label("DROP OR AIM", 407, 230, 1, CREAM, false);
+    label("FLAMER   CROUCH + FIRE       ROCKETS   AIM UP + FIRE", 256, 259, 1, MINT, true);
 }
 static void mainMenu(void)
 {
-    const char *names[] = {"NEW GAME", "TUTORIAL", "SETTINGS", "REPLAY INTRO"};
-    const char *keys[] = {"M", "T", "V", "R"};
+    const char *names[] = {"NEW GAME", "TUTORIAL", "SETTINGS", "CONTROLS", "REPLAY INTRO"};
+    const char *keys[] = {"M", "T", "V", "C", "R"};
     int x = touch ? 373 : 364;
-    for (int i = 0; i < (canReplay ? 4 : 3); i++)
+    for (int i = 0; i < (canReplay ? 5 : 4); i++)
     {
         Rectangle r = choices[i];
         bool focus = i == selection;
-        int size = i == REPLAY_OPENING ? 2 : 3;
+        int size = i == REPLAY_OPENING || (canReplay && i == CONTROLS) ? 2 : 3;
         int y = r.y + r.height / 2;
         if (focus)
         {
@@ -692,9 +771,9 @@ static void practice(void)
 {
     static const char *titles[] = {"MOVE RIGHT", "JUMP", "BREAK THE CRATE", "COLLECT THE PART"};
     static const char *tips[] = {"HOLD D OR THE RIGHT ARROW", "PRESS SPACE TO JUMP",
-                                 "HOLD J OR CLICK THE CRATE",
+                                 "HOLD J TO FIRE   /   ADD S TO CROUCH",
                                  "WALK OVER THE GLOWING POWER CELL"};
-    static const char *mobile[] = {"HOLD RIGHT", "TAP JUMP", "FACE RIGHT AND HOLD FIRE",
+    static const char *mobile[] = {"HOLD RIGHT", "TAP JUMP", "HOLD FIRE   /   ADD DUCK TO CROUCH",
                                    "MOVE RIGHT OVER THE POWER CELL"};
     int n = game.lesson;
     button(skip, "SKIP", false);
@@ -769,7 +848,7 @@ static void fieldPrompt(void)
     case CARGO_HINT: key = touch ? "DRAG FIRE UP" : "W + J / AIM"; action = "DROP THE CHARGE"; break;
     case SURGE_HINT: key = touch ? "JUMP" : "SPACE"; action = "GET ABOVE THE WATER"; break;
     case AIM_HINT: key = touch ? "DRAG FIRE UP" : "W + J / AIM"; action = "HIT THE DRONE"; break;
-    case DUCK_HINT: key = touch ? "DUCK" : "S"; action = "DUCK UNDER THE BEAM"; break;
+    case DUCK_HINT: key = touch ? "HOLD DUCK" : "HOLD S / DOWN"; action = "CROUCH UNDER FIRE"; break;
     case DIVE_HINT: key = touch ? "DUCK" : "S"; action = "DUCK UNDER THE RAIDER"; break;
     case CHARGE_HINT: key = touch ? "DUCK + FIRE" : "S + J"; action = "SHOOT THE CHARGE"; break;
     case LOW_HINT:
@@ -932,6 +1011,11 @@ static void dock(void)
 }
 void drawUI(void)
 {
+    if (controlsOpen)
+    {
+        controlsPanel();
+        return;
+    }
     if (game.mode == BRIEFING)
         DrawTextureRec(title, (Rectangle){0, 0, 256, 96}, (Vector2){244, 25}, WHITE);
     if (settingsOpen)
@@ -1003,14 +1087,12 @@ void drawUI(void)
         dock();
         break;
     case PAUSE:
-        panel(133, 94, 246, 85);
+        panel(133, 94, 246, 119);
         label("PAUSED", 256, 108, 2, AMBER, true);
         button(resume, touch ? "RESUME" : "RESUME P", true);
         button(pauseOptions, touch ? "SETTINGS" : "SETTINGS V", false);
-        if (!touch)
-            strip();
-        else
-            label("DRAG FIRE TO AIM   /   TAP BOMB TO THROW", 256, 199, 1, CREAM, true);
+        button(pauseKeys, touch ? "CONTROLS" : "CONTROLS C", false);
+        label(touch ? "HOLD DUCK TO CROUCH" : "HOLD S OR DOWN TO CROUCH", 256, 241, 1, CREAM, true);
         if (game.hero.onDeck)
             label(touch ? "DUCK + JUMP   DROP THROUGH     DUCK + FIRE   SHOOT DOWN"
                         : "DOWN + SPACE   DROP THROUGH     DOWN + J   SHOOT DOWN", 256, 220, 1, MINT, true);

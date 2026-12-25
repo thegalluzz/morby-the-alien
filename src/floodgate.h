@@ -371,6 +371,7 @@ void unloadAudio(void);
 void loadScene(void);
 void unloadScene(void);
 void drawScene(void);
+void drawMoveGuide(void);
 void loadUI(void);
 void unloadUI(void);
 void drawUI(void);

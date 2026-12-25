@@ -6,7 +6,8 @@
 
 Mesh cast[MESH_COUNT];
 static Texture2D scenery[STAGES], lock;
-static RenderTexture2D actors;
+static RenderTexture2D actors, guide;
+static void prepareGuide(void);
 static Material paint;
 static int origin, scale, rotation, effect, shadow;
 static float cam, bump;
@@ -102,6 +103,7 @@ void loadScene(void)
     rotation = GetShaderLocation(paint.shader, "rot");
     effect = GetShaderLocation(paint.shader, "effect");
     shadow = GetShaderLocation(paint.shader, "shadow");
+    prepareGuide();
 }
 void unloadScene(void)
 {
@@ -114,6 +116,7 @@ void unloadScene(void)
     unloadCinema();
     UnloadTexture(lock);
     UnloadRenderTexture(actors);
+    UnloadRenderTexture(guide);
     unloadScreen();
 }
 static void model(ModelId id, float x, float y, float z, float sx, float sy, float angle, float wear,
@@ -380,6 +383,28 @@ static void endModels(void)
 {
     rlEnableBackfaceCulling();
     EndMode3D();
+}
+
+// Bake the three poses once before the campaign equips a weapon.
+static void prepareGuide(void)
+{
+    guide = LoadRenderTexture(WIDTH, HEIGHT);
+    BeginTextureMode(guide);
+    ClearBackground(BLANK);
+    beginModels();
+    morby((Pilot){.x = 52, .dir = 1, .duck = true}, false);
+    morby((Pilot){.x = 218, .dir = 1, .duck = true, .slide = .2f}, false);
+    morby((Pilot){.x = 368, .dir = 1, .duck = true, .onDeck = true, .aim = -.87f}, false);
+    endModels();
+    EndTextureMode();
+}
+
+void drawMoveGuide(void)
+{
+    DrawTextureRec(guide.texture, (Rectangle){0, 0, WIDTH, -HEIGHT}, (Vector2){0, 11}, WHITE);
+    DrawRectangle(23 + (int)(GetTime() * 78) % 46, 203, 15, 2, ORANGE);
+    DrawRectangle(343, 237, 39, 3, AMBER);
+    DrawRectangle(392, 248, 4, 4, MINT);
 }
 
 // Pass the actual machinery from the cutscenes as the camera travels down
