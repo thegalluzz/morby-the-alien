@@ -145,10 +145,33 @@ static void checkWalkways(void)
     for (int i = 0; i < 240; i++)
         tick((Input){.dir = 1}, step);
     assert(game.hero.y == 54 && game.hero.onDeck);
+    // Ride the first jack through both reversals and drop through it on
+    // the rise. The deck must not catch the player again on the way down.
+    startStage(FLOODGATE, 0);
+    game.crossing.gate = VIADUCT;
+    for (int i = 0; i < mission()->count; i++)
+        game.foes[i].hp = 0;
+    Walkway lift = {0};
+    for (int i = 0; i < walkwayCount && !lift.travel; i++)
+        lift = walkways[i];
+    assert(lift.travel);
+    game.hero.x = lift.left + 40;
+    game.hero.y = 110;
+    game.cam = game.hero.x - 155;
+    for (int i = 0; i < 600; i++)
+    {
+        tick((Input){0}, step);
+        if (i > 65)
+            assert(game.hero.onDeck && game.hero.y == deckHeight(lift, game.time));
+    }
+    tick((Input){.duck = true, .jump = true}, step);
+    for (int i = 0; i < 80; i++)
+        tick((Input){0}, step);
+    assert(!game.hero.y && !game.hero.onDeck);
     startStage(STARBASE, 0);
-    assert(!landingHeight(400, 55, 53));
+    assert(!landingHeight(400, 55, 53, step));
     resetGame(PRACTICE);
-    assert(!landingHeight(400, 55, 53));
+    assert(!landingHeight(400, 55, 53, step));
 }
 
 static int liveShots(ShotKind kind)

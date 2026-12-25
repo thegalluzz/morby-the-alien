@@ -485,11 +485,45 @@ static void pumpWorks(void)
         if (w.left > cam + WIDTH + 16 || w.right < cam - 16)
             continue;
         float mid = (w.left + w.right) / 2.f, half = mid - w.left;
+        float height = deckHeight(w, game.time);
         for (int s = -1; s <= 1; s += 2)
         {
             float x = mid + s * half * .5f;
-            model(TRESTLE, x, 3, -19, s, w.y / 54.f, 0, .55f, .79f, false);
-            model(CATWALK, x, w.y, 0, half / 96, 1, 0, .31f, 1.06f, false);
+            if (w.travel)
+            {
+                model(LIFT_ROD, x, 4, -19, s, (height - 6) / 50, 0, .28f, 1.1f, false);
+                model(LIFT_BASE, x, 4, -16, s, 1, 0, .53f, 1, false);
+            }
+            else
+                model(TRESTLE, x, 3, -19, s, height / 54, 0, .55f, .79f, false);
+            model(CATWALK, x, height, 0, half / 96, 1, 0, .31f, 1.06f, false);
+        }
+    }
+}
+
+static bool overWater(int tile)
+{
+    return (tile >= 52 && tile < 68) || (tile >= 74 && tile < 86);
+}
+
+static void tailwater(int left)
+{
+    // Draw the water through the open truss. Use world coordinates so
+    // the highlights flow uninterrupted from one road tile to the next.
+    for (int x = left; x < left + 96; x += 3)
+    {
+        int u = x - cam;
+        float wave = x * .06f + game.time * 4;
+        int v = 247 + 3 * sinf(wave) + 2 * cosf(wave * 2.4f) - bump;
+        DrawRectangle(u, v, 3, 60, (Color){24, 67, 75, 255});
+        DrawRectangle(u, v, 3, 9 + 3 * cosf(wave), (Color){44, 111, 118, 255});
+        DrawRectangle(u, v, 3, 2, (Color){134, 194, 179, 255});
+        for (int j = 0; j < 5; j++)
+        {
+            float glint = sinf(wave * (2 + j * .41f) + 23 * j);
+            if (glint > 0)
+                DrawRectangle(u, 256 + j * 7 + glint * 2 - bump, 3, 2,
+                              Fade(j ? SKYBLUE : CREAM, glint * .52f));
         }
     }
 }
@@ -519,14 +553,20 @@ static void industrial(void)
         DrawRectangle(fmodf(i * 127 + sinf(game.time + i) * 4 - cam * .4f + 10400, 520),
                       fmodf(i * 67 + game.time * (6 + i % 9), 220), i % 3 ? 1 : 2, 1,
                       (Color){255, 236, 146, 188});
+    int first = (int)cam / 96;
+    for (int i = first; i <= first + 6; i++)
+        if (overWater(i))
+            tailwater(i * 96);
     beginModels();
     landmarks();
     pumpWorks();
-    for (int i = (int)cam / 96; i < cam / 96 + 6; i++)
-        model(ROAD0 + i % 3, i * 96 + 48, 0, 0, 1, 1, 0, 1.15f, .88f, false);
+    for (int i = first; i <= first + 6; i++)
+        model(overWater(i) ? TRUSS : ROAD0 + i % 3, i * 96 + 48, 0, 0, 1, 1, 0, 1.15f, .88f, false);
     for (int i = (int)(cam * .82f) / 93; i < (int)(cam * .82f) / 93 + 8; i++)
     {
         float x = i * 93 + cam * .18f;
+        if (overWater((int)x / 96))
+            continue;
         if (i % 4 == 0 && ((cam > 920 && cam < 1420) || cam > 13070))
             model(POST, x + 23, 4, -42, 1, .85f + .3f * cosf(i), 0, 1, .68f, false);
         model(FERN, x - 11, 4, -30, 1 + i % 3 * .42f, .56f + i % 5 * .21f, 0, .7f, .74f, false);

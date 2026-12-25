@@ -11,22 +11,32 @@ const Walkway walkways[] = {
 
     {4032, 4192, 54}, {4256, 4448, 54},
     {4512, 4672, 54}, {4704, 4848, 104},
-    {5104, 5280, 54}, {5336, 5544, 54}, {5576, 5752, 104},
-    {5792, 5984, 54}, {6040, 6216, 54}, {6256, 6480, 104},
+    {5104, 5280, 54}, {5336, 5544, 48, 42}, {5576, 5752, 104},
+    {5792, 5984, 54}, {6040, 6216, 48, 42}, {6256, 6480, 104},
 
     {7030, 7190, 54}, {7432, 7608, 54}, {7640, 7816, 104},
-    {8056, 8216, 54}, {8280, 8472, 54}, {8504, 8696, 104},
+    {8056, 8216, 48, 42}, {8280, 8472, 54}, {8504, 8696, 104},
     {8864, 9040, 54}, {9080, 9176, 104},
 
     {9440, 9616, 54}, {9664, 9840, 54},
-    {10184, 10344, 54}, {10368, 10560, 104},
+    {10184, 10344, 48, 42}, {10368, 10560, 104},
     {10840, 11032, 54}, {11088, 11280, 54}, {11320, 11496, 104},
     {11592, 11736, 54}, {11760, 11920, 104},
     {12176, 12352, 54}, {12384, 12576, 104}, {12616, 12808, 54}, {12856, 13032, 54}
 };
 const int walkwayCount = sizeof(walkways) / sizeof(*walkways);
 
-float landingHeight(float x, float from, float to)
+float deckHeight(Walkway w, float time)
+{
+    if (!w.travel)
+        return w.y;
+    // The jack dwells at each end of its stroke so a running player has
+    // time to board from the road or step off towards the next roof.
+    float stroke = cosf(time * 1.68f + w.left % 7);
+    return w.y + w.travel * limit(.5f - .69f * stroke, 0, 1);
+}
+
+float landingHeight(float x, float from, float to, float dt)
 {
     if (game.stage != FLOODGATE || game.mode != PLAY || !from || from < to)
         return 0;
@@ -35,8 +45,14 @@ float landingHeight(float x, float from, float to)
         Walkway w = walkways[i];
         if (x < w.left - 4)
             break;
-        if (x <= w.right + 4 && from >= w.y && to <= w.y)
-            return w.y;
+        if (x > w.right + 4)
+            continue;
+        float before = deckHeight(w, game.time - dt);
+        float now = deckHeight(w, game.time);
+        // Compare both ends of a step in the lift's frame. When riding
+        // down, carry Morby even if the lift descends faster than gravity.
+        if (game.hero.onDeck || (from >= before && to <= now))
+            return now;
     }
     return 0;
 }

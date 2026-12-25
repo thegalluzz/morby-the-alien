@@ -102,6 +102,9 @@ typedef enum
     RAM,
     DROPSHIP,
     DEMO_PACK,
+    TRUSS,
+    LIFT_ROD,
+    LIFT_BASE,
     MESH_COUNT
 } ModelId;
 

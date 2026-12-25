@@ -348,14 +348,14 @@ static void moveHero(Input in, float dt)
         limitCrossing(p);
     p->vy -= 537 * dt;
     float y = p->y + p->vy * dt;
-    float floor = landingHeight(p->x, p->y, y);
+    float floor = landingHeight(p->x, p->y, y, dt);
     if (p->onDeck && !floor)
     {
         p->ledgeTime = .075f;
         p->duck = false;
     }
     p->onDeck = floor > 0;
-    p->y = fmaxf(floor, y);
+    p->y = floor > 0 ? floor : fmaxf(0, y);
     if (grounded(*p))
     {
         if (p->vy < -100)

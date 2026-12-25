@@ -247,4 +247,43 @@ for s in [-1,1]:
     bar('Cross', -6, 6*s, 6, -6*s, 13, 3, 5, ivory)
 caution(0, -11, 13, 2)
 
+# At the spill channels the service road opens onto steel latticework.
+# All the road tiles still meet at X = +/-48, Y = 0.
+section('13   Riveted bridge span', 1340)
+box('Deck', 0, -4, 17, 96, 9, 60, iron)
+box('Running surface', 0, -.5, 16, 96, 1, 58, steel)
+box('Box girder', 0, -9, 19, 96, 8, 24, pine)
+box('Capping', 0, -6, 20, 96, 2, 4, copper)
+box('Lower chord', 0, -36, 16, 96, 6, 14, iron)
+box('Trim', 0, -35, 18, 96, 2, 3, green)
+for x in [-36,-12,12,36]:
+    box('Tread plate', x, 0, 15, 22, 1, 54, zinc if x == 12 else steel)
+    bar('Web', x-12, -34 if x in (-36,12) else -11, x+12, -11 if x in (-36,12) else -34, 15, 6, 12, green)
+for x in [-24,24]:
+    box('Joint', x, -12, 21, 12, 11, 8, oxide, 2)
+    for s in [-1,1]:
+        disc('Rivet', x+3*s, -11, 22, 1.5, 3, zinc, 6)
+    box('Post', x, 12, -32, 4, 32, 6, iron)
+    box('Cap', x, 27, -31, 5, 6, 7, copper)
+for y in [13,26]:
+    box('Barrier', 0, y, -33, 96, 2, 4, green)
+caution(0, -9, 21, 3)
+
+section('14   Hydraulic jack', 1440)
+box('Shaft', 0, 25, -5, 11, 50, 11, zinc)
+box('Reflection', -3, 25, -4, 3, 50, 4, ivory)
+box('Return line', 10, 25, -10, 4, 50, 6, copper)
+box('Bearing', 0, 47, -1, 25, 7, 18, iron)
+box('Rod end', 0, 44, -2, 17, 3, 16, oxide)
+
+section('15   Jack cylinder', 1490)
+box('Housing', 0, 17, -2, 23, 38, 22, green, 4, 1)
+for y in [3,30]:
+    box('Collar', 0, y, 0, 28, 8, 24, iron, 2)
+    box('Coupling', 0, y+1, 1, 28, 3, 6, copper)
+box('Indicator', 0, 17, 0, 14, 17, 5, black, 2)
+for y in [12,18]:
+    for s in [-1,1]:
+        bar('Up', 0, y+4, 5*s, y, 1, 3, 2, sun)
+
 save('Sluice')

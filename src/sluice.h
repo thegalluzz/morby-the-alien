@@ -6,11 +6,12 @@
 // spans on the aqueduct in the distance still move with the background.
 typedef struct
 {
-    int left, right, y;
+    int left, right, y, travel;
 } Walkway;
 extern const Walkway walkways[];
 extern const int walkwayCount;
-float landingHeight(float x, float from, float to);
+float deckHeight(Walkway w, float time);
+float landingHeight(float x, float from, float to, float dt);
 
 enum { INTAKE, SPILLWAY, VIADUCT, PUMP_ROOM, OUTER_WALL, GATE_COUNT };
 enum { GATE_FRAME = 466, DREDGER_HP = 48 };
