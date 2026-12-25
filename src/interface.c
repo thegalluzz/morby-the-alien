@@ -767,24 +767,61 @@ static void trained(void)
     label("REACH THE WRECK AND REPAIR YOUR SHIP", 256, 109, 1, AMBER, true);
     button(action, touch ? "NEW GAME" : "NEW GAME  ENTER", true);
 }
+enum { RIGHT_PAD = 1 << 1, DUCK_PAD = 1 << 2, BOMB_PAD = 1 << 3, JUMP_PAD = 1 << 4, FIRE_PAD = 1 << 5 };
+static const struct
+{
+    const char *title, *keys, *mobile;
+    int pads;
+} lessons[LESSON_COUNT] = {
+    [LEARN_MOVE] = {"REACH THE MARKER", "HOLD D / RIGHT", "HOLD RIGHT", RIGHT_PAD},
+    [LEARN_JUMP] = {"JUMP OVER THE CRATE", "HOLD RIGHT + TAP SPACE", "HOLD RIGHT + TAP JUMP", RIGHT_PAD | JUMP_PAD},
+    [LEARN_DUCK] = {"CROUCH UNDER FIRE", "HOLD S / DOWN", "HOLD DUCK", DUCK_PAD},
+    [LEARN_FIRE] = {"SHOOT THE CRATE", "HOLD J / LEFT CLICK", "HOLD FIRE", FIRE_PAD},
+    [LEARN_AIM] = {"AIM AT THE DRONE", "HOLD W + J / CLICK DRONE", "DRAG FIRE UP", FIRE_PAD},
+    [LEARN_BOMB] = {"GRENADE THE BUNKER", "E / RIGHT CLICK BUNKER", "TAP BOMB", BOMB_PAD},
+    [LEARN_SLIDE] = {"SLIDE KICK THE GUARD", "HOLD S + TAP SPACE", "HOLD DUCK + TAP JUMP", DUCK_PAD | JUMP_PAD},
+    [LEARN_CLIMB] = {"JUMP ONTO THE DECK", "TAP SPACE", "TAP JUMP", JUMP_PAD},
+    [LEARN_DROP] = {"DROP THROUGH THE DECK", "HOLD S + TAP SPACE", "HOLD DUCK + TAP JUMP", DUCK_PAD | JUMP_PAD},
+    [LEARN_COLLECT] = {"COLLECT THE POWER CELL", "HOLD D / RIGHT", "HOLD RIGHT", RIGHT_PAD}
+};
+
 static void practice(void)
 {
-    static const char *titles[] = {"MOVE RIGHT", "JUMP", "BREAK THE CRATE", "COLLECT THE PART"};
-    static const char *tips[] = {"HOLD D OR THE RIGHT ARROW", "PRESS SPACE TO JUMP",
-                                 "HOLD J TO FIRE   /   ADD S TO CROUCH",
-                                 "WALK OVER THE GLOWING POWER CELL"};
-    static const char *mobile[] = {"HOLD RIGHT", "TAP JUMP", "HOLD FIRE   /   ADD DUCK TO CROUCH",
-                                   "MOVE RIGHT OVER THE POWER CELL"};
-    int n = game.lesson;
-    button(skip, "SKIP", false);
-    panel(82, 40, 348, 72);
-    label(TextFormat("TUTORIAL  %i/4", n + 1), 256, 49, 1, MINT, true);
-    label(titles[n], 256, 66, 2, AMBER, true);
-    label(touch ? mobile[n] : tips[n], 256, 93, 1, CREAM, true);
-    if (!n)
-        label(">", 176, 196, 2, AMBER, true);
-    if (n == 2)
-        label("TARGET", 350, 177, 1, AMBER, true);
+    Lesson n = game.lesson;
+    bool done = game.success > 0;
+    button(skip, touch ? "SKIP" : "SKIP  M", false);
+    panel(82, 35, 348, 79);
+    label(done ? "CLEAR!" : TextFormat("TUTORIAL  %02i/%i", n + 1, LESSON_COUNT), 96, 44, 1, MINT, false);
+    for (int i = 0; i < LESSON_COUNT; i++)
+    {
+        int x = 225 + i * 19;
+        DrawRectangle(x, 46, 16, 5, i < (int)n ? MINT : i == (int)n ? AMBER : DARKGRAY);
+        if (done && i == (int)n)
+            DrawRectangle(x, 46, 16 * limit((SUCCESS_TIME - game.success) * 3, 0, 1), 5, MINT);
+    }
+    label(lessons[n].title, 256, 60, 2, done ? MINT : AMBER, true);
+    const char *tip = touch ? lessons[n].mobile : lessons[n].keys;
+    int w = textWidth(tip, 1) + 32;
+    plate((Rectangle){256 - w / 2, 83, w, 24}, done ? IRON : VERMILION);
+    label(tip, 256, 90, 1, done ? MINT : CREAM, true);
+    if (done)
+        return;
+    int bob = 3 * sinf(6 * game.scene);
+    if (n == LEARN_MOVE)
+    {
+        DrawEllipse(170, FLOOR_Y, 15, 3, MINT);
+        label(">>", 176 + bob, 199, 2, AMBER, true);
+    }
+    if (n == LEARN_DUCK)
+        for (int x = game.hero.x + 22; x < 404; x += 12)
+            DrawRectangle(x, FLOOR_Y - 33, 6, 2, Fade(ORANGE, .8f));
+    if (n == LEARN_AIM || n == LEARN_BOMB || n == LEARN_FIRE || n == LEARN_SLIDE)
+    {
+        int x = n == LEARN_FIRE ? game.crates[0].x : game.foes[0].x;
+        int y = n == LEARN_AIM ? FLOOR_Y - game.foes[0].y - 6 : FLOOR_Y - 27;
+        label(">", x - 37 - bob, y, 1, AMBER, true);
+        label("<", x + 37 + bob, y, 1, AMBER, true);
+    }
 }
 
 static void grenadeIcon(int x, int y)
@@ -1075,18 +1112,18 @@ void drawUI(void)
         if (touch)
         {
             const char *keys[] = {"LEFT", "RIGHT", "DUCK", "BOMB", "JUMP", "FIRE"};
-            const int hints[] = {1, 4, 5, 1};
-            int focus = mode == PRACTICE ? hints[game.lesson] : promptPad();
+            int focus = mode == PRACTICE ? (game.success > 0 ? 0 : lessons[game.lesson].pads)
+                                         : game.hint ? 1 << promptPad() : 0;
             for (int i = 0; i < 6; i++)
             {
                 if (i == 3)
                 {
-                    plate(pad[i], i == focus || highlighted(pad[i]) ? VERMILION : IRON);
+                    plate(pad[i], (focus & BOMB_PAD) || highlighted(pad[i]) ? VERMILION : IRON);
                     grenadeIcon(pad[i].x + 10, pad[i].y + 4);
                     label("BOMB", pad[i].x + 20, pad[i].y + 23, 1, game.bombs ? CREAM : GRAY, true);
                 }
                 else
-                    button(pad[i], keys[i], i == focus || (i == 5 && firing));
+                    button(pad[i], keys[i], (focus & (1 << i)) || (i == 5 && firing));
             }
             if (firing && hypotf(fireDelta.x, fireDelta.y) > 9)
             {

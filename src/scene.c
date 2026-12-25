@@ -550,7 +550,7 @@ static void pumpWorks(void)
 
 static void structures(void)
 {
-    if (game.mode == PRACTICE || game.mode == TRAINED || (game.mode == PAUSE && game.beforePause == PRACTICE))
+    if (!trainingDeck() && (game.mode == PRACTICE || (game.mode == PAUSE && game.beforePause == PRACTICE)))
         return;
     galleries();
     unfoldDefenses();

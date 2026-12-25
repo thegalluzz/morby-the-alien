@@ -57,9 +57,7 @@ static void resetStage(Stage stage, int score, Mode mode)
     const Mission *m = mission();
     if (m->count > FOES || route()->count > MAX_SPANS)
         TraceLog(LOG_FATAL, "Mission exceeds available actors or spans");
-    if (mode == PRACTICE)
-        game.crates[0] = (Crate){350, 3};
-    else
+    if (mode != PRACTICE)
     {
         for (int i = 0; i < CRATES && m->crates[i].x; i++)
         {
@@ -285,7 +283,7 @@ void strike(Enemy *e, int amount)
 void hurt(void)
 {
     Pilot *p = &game.hero;
-    if (p->shield > 0)
+    if (game.mode == PRACTICE || p->shield > 0)
         return;
     p->shield = .95f;
     p->flash = .15f;
@@ -311,7 +309,7 @@ static void moveHero(Input in, float dt)
         p->y -= 1;
         p->vy = -86;
     }
-    if (in.duck && in.jump && !p->y && game.gear != RIG && game.mode == PLAY)
+    if (in.duck && in.jump && !p->y && game.gear != RIG && (game.mode == PLAY || game.lesson == LEARN_SLIDE))
     {
         in.jump = false;
         if (p->slideCooldown <= 0)
@@ -849,27 +847,119 @@ static void enemies(float dt)
     }
 }
 
+// Only put the current target on the range. A stray round from the previous
+// lesson must never complete the next one.
+static void nextLesson(void)
+{
+    if (game.lesson == LEARN_COLLECT)
+    {
+        enter(TRAINED);
+        return;
+    }
+    game.lesson++;
+    game.lessonTime = 0;
+    game.hero.dir = 1;
+    game.hero.jump = 0;
+    game.crates[0] = (Crate){0};
+    game.foes[0] = (Enemy){0};
+    for (int i = 0; i < SHOTS; i++)
+        game.shots[i].live = false;
+    switch (game.lesson)
+    {
+    case LEARN_JUMP: game.crates[0] = (Crate){261, 3}; break;
+    case LEARN_DUCK:
+    case LEARN_BOMB:
+        game.foes[0] = (Enemy){.type = NEST, .x = 436, .dir = -1, .hp = enemyHP(NEST),
+                              .fire = game.lesson == LEARN_DUCK ? .45f : 10};
+        break;
+    case LEARN_FIRE: game.crates[0] = (Crate){436, 3}; break;
+    case LEARN_AIM:
+        game.foes[0] = (Enemy){.type = DRONE, .x = 415, .y = 88, .dir = -1, .hp = enemyHP(DRONE), .fire = 10};
+        break;
+    case LEARN_SLIDE:
+        game.foes[0] = (Enemy){.type = GUARD, .x = 343, .dir = -1, .hp = enemyHP(GUARD), .fire = 10};
+        break;
+    case LEARN_COLLECT: game.parts[0] = (Part){461, 17, 0, true, false}; break;
+    default: break;
+    }
+}
+
 static void train(Input in, float dt)
 {
-    if (game.lesson < 2)
-        in.mouse = in.fire = false;
-    moveHero(in, dt);
+    Lesson n = game.lesson;
+    game.lessonTime += dt;
     Pilot *p = &game.hero;
-    p->x = limit(p->x, 40, game.lesson < 3 ? 255 : 455);
-    projectiles(dt);
-    bool done[] = {p->x >= 170, p->y > 32, !game.crates[0].hp, p->x >= 320 && p->y < 45};
-    if (!done[game.lesson])
-        return;
-    game.lesson++;
-    cue(BLIP);
-    if (game.lesson == 3)
-        game.parts[0] = (Part){350, 17, 0, true, false};
-    if (game.lesson == 4)
+    Enemy *target = &game.foes[0];
+    target->flash -= dt;
+    if (game.success > 0)
     {
-        game.parts[0].taken = true;
-        p->walk = false;
-        p->y = p->recoil = 0;
-        enter(TRAINED);
+        // Finish the slide or drop while the confirmation is visible.
+        moveHero((Input){.duck = n == LEARN_DUCK && in.duck}, dt);
+        projectiles(dt);
+        target->fall -= dt;
+        if (game.lessonTime >= 2 - SUCCESS_TIME)
+            game.success -= dt;
+        if (game.success <= 0)
+            nextLesson();
+        return;
+    }
+
+    // Keep the range in one screen and practice one input at a time.
+    if (n != LEARN_MOVE && n != LEARN_JUMP && n != LEARN_COLLECT)
+        in.dir = 0;
+    if (n != LEARN_FIRE && n != LEARN_AIM)
+        in.fire = in.mouse = false;
+    else if (!in.mouse && !in.aimX)
+        p->dir = 1;
+    if (n != LEARN_BOMB)
+        in.bomb = false;
+    else
+    {
+        p->dir = 1;
+        game.bombs = GRENADES; // Unlimited retries for a missed throw.
+    }
+    in.duck &= n == LEARN_DUCK || n == LEARN_SLIDE || n == LEARN_DROP;
+    in.jump &= n == LEARN_JUMP || n == LEARN_CLIMB || (in.duck && (n == LEARN_SLIDE || n == LEARN_DROP));
+    if (n == LEARN_DUCK && (target->fire -= dt) <= 0)
+    {
+        shoot(target->x - 24, 33, -176, 0, HOT);
+        cueAt(RIFLE, target->x);
+        target->fire = 1.15f;
+    }
+    moveHero(in, dt);
+    p->x = limit(p->x, n == LEARN_MOVE ? 40 : n == LEARN_COLLECT ? 355 : 170, n == LEARN_JUMP ? 286 : 480);
+    projectiles(dt);
+
+    bool done = false;
+    switch (n)
+    {
+    case LEARN_MOVE: done = p->x >= 170; break;
+    case LEARN_JUMP: done = p->x >= 282 && !p->y; break;
+    case LEARN_DUCK:
+        for (int i = 0; i < SHOTS; i++)
+        {
+            Shot s = game.shots[i];
+            if (s.live && s.kind == HOT && s.x < p->x - 12 && p->duck)
+                done = true;
+        }
+        break;
+    case LEARN_FIRE: done = !game.crates[0].hp; break;
+    case LEARN_AIM:
+    case LEARN_BOMB: done = target->hp <= 0; break;
+    case LEARN_SLIDE: done = p->kicked; break;
+    case LEARN_CLIMB: done = p->onDeck; break;
+    case LEARN_DROP: done = !p->y; break;
+    case LEARN_COLLECT:
+        done = fabsf(p->x - game.parts[0].x) < 32;
+        game.parts[0].taken = done;
+        break;
+    default: break;
+    }
+    if (done)
+    {
+        target->fire = 10;
+        game.success = SUCCESS_TIME;
+        cue(CHIRP);
     }
 }
 

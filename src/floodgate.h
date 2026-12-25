@@ -41,6 +41,12 @@ typedef enum
 } Mode;
 typedef enum
 {
+    LEARN_MOVE, LEARN_JUMP, LEARN_DUCK, LEARN_FIRE, LEARN_AIM, LEARN_BOMB,
+    LEARN_SLIDE, LEARN_CLIMB, LEARN_DROP, LEARN_COLLECT, LESSON_COUNT
+} Lesson;
+#define SUCCESS_TIME .95f
+typedef enum
+{
     GUARD,
     DRONE,
     SNAPPER,
@@ -278,7 +284,9 @@ typedef struct
     int entryScore, relays;
     float time, scene, remaining, cam, shake, notice;
     const char *message;
-    int lesson, score, bombs, nextParticle;
+    Lesson lesson;
+    float lessonTime, success;
+    int score, bombs, nextParticle;
     Gear gear;
     int ammo, plating;
     Hint hint;
@@ -305,6 +313,11 @@ typedef struct
 } Input;
 
 extern Game game;
+static inline bool trainingDeck(void)
+{
+    return game.lesson >= LEARN_CLIMB && (game.mode == PRACTICE || game.mode == TRAINED ||
+           (game.mode == PAUSE && game.beforePause == PRACTICE));
+}
 static inline const Mission *mission(void) { return &missions[game.stage]; }
 static inline Enemy *boss(void) { return &game.foes[mission()->count - 1]; }
 static inline bool flying(EnemyKind kind) { return kind == DRONE || kind == WASP || kind == JETPACK; }

@@ -170,7 +170,7 @@ float deckHeight(Walkway w, float time)
 
 float landingHeight(float x, float from, float to, float dt)
 {
-    if (game.mode != PLAY || !from || from < to)
+    if ((game.mode != PLAY && !trainingDeck()) || !from || from < to)
         return 0;
     for (int i = 0; i < route()->count; i++)
     {

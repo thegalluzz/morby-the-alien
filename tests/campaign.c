@@ -62,6 +62,41 @@ static void waitUntil(Mode mode, int seconds)
     assert(game.mode == mode);
 }
 
+static void checkTraining(void)
+{
+    resetGame(PRACTICE);
+    for (int n = 0; n < LESSON_COUNT; n++)
+    {
+        assert(game.mode == PRACTICE && game.lesson == (Lesson)n);
+        // Waiting, shooting straight at the drone, or firing instead of
+        // throwing a grenade should never advance the lesson.
+        for (int i = 0; i < (n == LEARN_DUCK ? 840 : 180); i++)
+            simulate((Input){.fire = n != LEARN_FIRE});
+        assert(game.lesson == (Lesson)n && game.success <= 0 && game.hero.hp == ARMOR);
+        for (int i = 0; i < 360 && game.success <= 0; i++)
+        {
+            Input in = {.dir = n == LEARN_MOVE || n == LEARN_JUMP || n == LEARN_COLLECT,
+                        .jump = !i && (n == LEARN_JUMP || n == LEARN_SLIDE || n == LEARN_CLIMB || n == LEARN_DROP),
+                        .duck = n == LEARN_DUCK || n == LEARN_SLIDE || n == LEARN_DROP,
+                        .fire = n == LEARN_FIRE || n == LEARN_AIM, .up = n == LEARN_AIM,
+                        .bomb = !i && n == LEARN_BOMB};
+            simulate(in);
+        }
+        assert(game.success > 0 && game.lesson == (Lesson)n);
+        if (n == LEARN_CLIMB)
+            assert(game.hero.onDeck && game.hero.y == 54);
+        if (n == LEARN_DROP)
+            assert(!game.hero.onDeck && !game.hero.y && game.hero.slide <= 0);
+        game.mode = PAUSE;
+        tick((Input){0}, step);
+        assert(game.success == SUCCESS_TIME);
+        game.mode = PRACTICE;
+        for (int i = 0; i < 120 && game.success > 0; i++)
+            simulate((Input){0});
+    }
+    assert(game.mode == TRAINED && collected() == 1 && game.hero.hp == ARMOR);
+}
+
 static void checkEncounter(void)
 {
     startStage(FLOODGATE, 0);
@@ -108,11 +143,11 @@ static void checkEncounter(void)
     assert(game.hero.hp == armor);
 
     // A broken kit stays in the world until Morby collects it.
-    resetGame(PRACTICE);
-    game.crates[0].gear = KIT;
-    tick((Input){.bomb = true}, step);
+    startStage(FLOODGATE, 0);
+    game.crates[0] = (Crate){350, 3, KIT};
+    armPilot((Input){.bomb = true}, step);
     for (int i = 0; i < 120; i++)
-        tick((Input){0}, step);
+        projectiles(step);
     assert(game.bombs == 2 && !game.crates[0].hp && !game.crates[0].taken);
     game.hero.x = game.crates[0].x;
     collectGear();
@@ -1043,10 +1078,7 @@ int main(void)
     beginIntro(true);
     waitUntil(PLAY, 29);
     assert(game.stage == FLOODGATE && game.score == 0 && game.remaining == mission()->seconds);
-    resetGame(PRACTICE);
-    for (int i = 0; i < 600 && game.mode == PRACTICE; i++)
-        simulate((Input){.dir = 1, .fire = true, .jump = game.lesson == 1});
-    assert(game.mode == TRAINED);
+    checkTraining();
     startStage(STARBASE, 3200);
     game.beforePause = game.mode;
     game.mode = PAUSE;
