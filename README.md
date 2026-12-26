@@ -61,11 +61,11 @@ Open [Controls](docs/controls.png) with **C** from the main menu, Settings or pa
 
 Turn the phone sideways to play. **Play fullscreen** on the website requests landscape where the browser allows it. If the rotation prompt stays up, turn off portrait lock and rotate manually. Returning to portrait pauses gameplay; tap **Resume** after rotating back.
 
-- Push the left stick sideways to run, down to crouch or diagonally down to crouch-walk. Swipe up on the stick to jump while firing, or tap **Jump**.
-- Hold **Fire** to shoot and drag to aim, including straight up for guided rockets. Tap **Bomb** to throw a grenade.
+- Push the left stick sideways to run, up to aim overhead or diagonally up to aim while running. Tap **Jump** to jump. Pull down to crouch or aim down in midair, and diagonally down to crouch-walk or shoot diagonally downward in midair.
+- Hold **Fire** to shoot in the stick direction. Drag **Fire** for finer aim. The mint ring shows the barrel direction. Aim up for guided rockets. Tap **Bomb** to throw a grenade.
 - Hold the stick down and tap **Jump** to slide or drop through a catwalk. Hold down and tap **Bomb** to roll or drop a grenade.
 
-**Settings → Touch** changes control size, opacity, automatic fire while moving, extra aim assistance, fixed or floating stick and swipe jumping. A floating stick starts where you touch the lower left. Defaults are large, 65% opacity, auto-fire off, aim assistance on, fixed stick and swipe jumping on. Settings reset on reload.
+**Settings → Touch** changes control size, opacity, automatic fire while moving, extra aim assistance and stick placement. A floating stick starts where you touch the lower left. Defaults are large, 65% opacity, auto-fire off, aim assistance on and a fixed stick. Settings reset on reload.
 
 ### Mission tips
 

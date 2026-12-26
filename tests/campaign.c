@@ -119,6 +119,36 @@ static void waitUntil(Mode mode, int seconds)
     assert(game.mode == mode);
 }
 
+static void checkStick(void)
+{
+    startStage(FLOODGATE, 0);
+    // Keep aim assistance from changing the requested angles.
+    for (int i = 0; i < mission()->count; i++)
+        game.foes[i].hp = 0;
+    Input idle = stickInput((Vector2){5, -4});
+    assert(!idle.dir && !idle.up && !idle.duck && !idle.jump);
+    Input up = stickInput((Vector2){9, -35});
+    float x = game.hero.x;
+    for (int i = 0; i < 30; i++)
+        tick(up, step);
+    assert(up.up && !up.jump && game.hero.x == x && game.hero.y == 0 && game.hero.aim > 1.55f);
+    for (int dir = -1; dir <= 1; dir += 2)
+    {
+        Input diagonal = stickInput((Vector2){dir * 25, -25});
+        tick(diagonal, step);
+        assert(!diagonal.jump && game.hero.dir == dir && (game.hero.x - x) * dir > 0);
+        assert(!game.hero.y && fabsf(game.hero.aim - PI / 4) < .01f);
+        x = game.hero.x;
+    }
+    up.jump = true;
+    tick(up, step);
+    assert(game.hero.y > 0);
+    tick(stickInput((Vector2){0, 30}), step);
+    assert(game.hero.aim < -1.55f);
+    tick(stickInput((Vector2){24, 24}), step);
+    assert(fabsf(game.hero.aim + PI / 4) < .01f);
+}
+
 static void checkTraining(void)
 {
     resetGame(PRACTICE);
@@ -1393,6 +1423,7 @@ int main(void)
     beginIntro(true);
     waitUntil(PLAY, 29);
     assert(game.stage == FLOODGATE && game.score == 0 && game.remaining == mission()->seconds);
+    checkStick();
     checkTraining();
     startStage(STARBASE, 3200);
     game.beforePause = game.mode;

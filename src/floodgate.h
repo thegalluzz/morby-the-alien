@@ -419,6 +419,7 @@ void loadUI(void);
 void unloadUI(void);
 void drawUI(void);
 void initInput(void);
+Input stickInput(Vector2 delta);
 void label(const char *text, int x, int y, int size, Color color, bool center);
 #define CREAM CLITERAL(Color){255, 244, 201, 255}
 #define AMBER CLITERAL(Color){255, 187, 51, 255}

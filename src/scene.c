@@ -1537,5 +1537,15 @@ void drawScene(void)
     }
     DrawTextureRec(actors.texture, src, (Vector2){0}, WHITE);
     effects();
+    // Show the actual barrel direction, including any aim correction.
+    Pilot p = game.hero;
+    if (touch && (game.mode == PLAY || game.mode == PRACTICE) && p.slide <= 0 &&
+        p.slash <= 0 && p.throwing <= 0 && (p.aim || p.fire > 0 || p.walk))
+    {
+        Pose a = pose(p);
+        Vector2 at = {roundf(a.tipX - cam + 23 * p.dir * a.dx), roundf(FLOOR_Y - a.tipY - bump - 23 * a.dy)};
+        DrawRing(at, 2, 6, 0, 360, 20, Fade(INK, .85f));
+        DrawRing(at, 3, 5, 0, 360, 20, MINT);
+    }
     endPicture(false, 0, HEIGHT);
 }
