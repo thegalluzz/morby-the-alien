@@ -143,8 +143,8 @@ static void aim(Input in)
             p->dir = in.aimX < 0 ? -1 : 1;
         p->aim = fmaxf(p->y > 0 ? -PI / 2 : -.32f, atan2f(in.aimY, fabsf(in.aimX)));
     }
-    // Forgive imprecise diagonals. A horizontal shot never tracks overhead
-    // enemies or dips into a gun nest's low vent.
+    // Touch can lift a level shot toward a nearby flyer. Leave steep shots,
+    // low vents and guided salvos to deliberate input.
     float nearest = 320, target = p->aim;
     for (int i = 0; i < CRATES; i++)
     {
@@ -165,12 +165,16 @@ static void aim(Input in)
         float angle = atan2f(center(*e) - y, fmaxf(1, d - 7));
         bool above = elevated(e->type) || (e->y > 0 && (e->type == PIN || e->type == RELAY ||
                      e->type == SENTINEL || e->tactic == VAULT));
-        if (p->aim == 0 && (above || e->type == NEST || e->type == ROLLER || kneeling(*e) || p->duck))
-            continue;
         bool high = above || (e->type == MARINE && e->y > 0) || (e->type == OVERLORD && e->phase == 1);
+        bool help = in.touchAssist && high && !p->duck && angle > 0;
+        if (p->aim == 0 && ((above && !help) || e->type == NEST || e->type == ROLLER || kneeling(*e) || p->duck))
+            continue;
         bool lift = !down && high && angle > 0 && (in.up || (drag && in.aimY > fabsf(in.aimX)));
         bool lower = down && p->onDeck && !drag && angle < -.1f;
-        if (lift || lower || fabsf(angle - p->aim) < (drag ? .25f : in.up || down ? .59f : .14f))
+        float tolerance = drag ? .25f : in.up || down ? .59f : .14f;
+        if (help && (game.gear != LAUNCHER || angle <= .5f))
+            tolerance = fmaxf(tolerance, .43f);
+        if (lift || lower || fabsf(angle - p->aim) < tolerance)
         {
             nearest = d;
             target = angle;

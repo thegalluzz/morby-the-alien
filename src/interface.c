@@ -1,5 +1,6 @@
 #include "floodgate.h"
 #include "sluice.h"
+#include <string.h>
 
 bool touch;
 enum { NEW_GAME, TUTORIAL, OPTIONS, CONTROLS, REPLAY_OPENING };
@@ -38,18 +39,44 @@ static Rectangle keyboardTab = {171, 15, 137, 27}, touchTab = {312, 15, 72, 27},
 static bool controlsOpen, showTouch;
 static bool settingsOpen, dragging;
 static Rectangle skip = {8, 6, 75, 22}, pauseButton = {482, 6, 23, 22};
-static Rectangle pad[] = {{6, 244, 40, 40},   {51, 244, 40, 40},  {96, 244, 40, 40},
-                          {375, 244, 40, 40}, {420, 244, 40, 40}, {465, 244, 40, 40}};
+static const Rectangle touchOptions = {213, 237, 86, 31}, touchBack = {190, 238, 132, 31};
+static Rectangle controlsRect(void) { return touch ? (Rectangle){122, 237, 86, 31} : bindings; }
+static Rectangle backRect(void) { return touch ? (Rectangle){304, 237, 86, 31} : back; }
+static const Rectangle touchRows[] = {{125, 38, 262, 30}, {125, 71, 262, 30}, {125, 104, 262, 30},
+                                      {125, 137, 262, 30}, {125, 170, 262, 30}, {125, 203, 262, 30}};
+static bool touchSettings, compact, autoFire, assist = true, floating, swipe = true;
+static int opacity = 65;
+enum { STICK, BOMB_BUTTON, JUMP_BUTTON, FIRE_BUTTON, BUTTON_COUNT };
+static const Vector2 centers[] = {{58, 231}, {477, 171}, {391, 246}, {461, 238}};
+static float radius(int i)
+{
+    static const float sizes[] = {39, 22, 25, 32};
+    return sizes[i] * (compact ? .8f : 1);
+}
+typedef struct
+{
+    int id;
+    bool held, tapped;
+} Finger;
+static Finger fingers[BUTTON_COUNT];
+static Vector2 stickOrigin, stickDelta;
+static int stickDir(void)
+{
+    float threshold = fmaxf(8, .38f * fmaxf(0, stickDelta.y));
+    return (stickDelta.x > threshold) - (stickDelta.x < -threshold);
+}
+static bool stickDown(void) { return stickDelta.y > fmaxf(12, .55f * fabsf(stickDelta.x)); }
 static Vector2 cursor, pointerAt, fireDelta;
-static bool pressed, pointerHeld, firing;
+static bool pressed, pointerHeld;
 static bool clicked(Rectangle rect) { return pressed && CheckCollisionPointRec(cursor, rect); }
 #ifdef PLATFORM_WEB
 #include <emscripten/emscripten.h>
 #include <emscripten/html5.h>
 // Keep short taps until the next render frame, including on slow phones.
-static bool pending, pendingLob, pendingFire;
-static Vector2 points[32], pressAt, mouseAt, lobAt, fireStart;
-static int pointCount, pointerId, fireId;
+static bool pending, pendingLob, swipeReady;
+static Vector2 pressAt, mouseAt, lobAt, fireStart;
+static float swipeStart;
+static int pointerId;
 static double firePressedAt;
 static Vector2 canvasPoint(int x, int y)
 {
@@ -57,47 +84,103 @@ static Vector2 canvasPoint(int x, int y)
     emscripten_get_element_css_size("#canvas", &w, &h);
     return (Vector2){x * WIDTH / w, y * HEIGHT / h};
 }
+static int controlAt(Vector2 v)
+{
+    if (v.x < 148 && v.y > 152)
+        return STICK;
+    // Let adjacent hit areas overlap, choosing the closest button edge.
+    float best = 10;
+    int choice = -1;
+    for (int i = BOMB_BUTTON; i < BUTTON_COUNT; i++)
+    {
+        float distance = hypotf(v.x - centers[i].x, v.y - centers[i].y) - radius(i);
+        if (distance < best)
+        {
+            choice = i;
+            best = distance;
+        }
+    }
+    return choice;
+}
+
+static void moveStick(Vector2 v, bool start)
+{
+    if (start)
+    {
+        stickOrigin = floating ? v : centers[STICK];
+        swipeStart = v.y;
+        swipeReady = true;
+    }
+    stickDelta = (Vector2){v.x - stickOrigin.x, v.y - stickOrigin.y};
+    // Require actual upward travel. A tap high on the stick should never jump.
+    if (stickDelta.y >= -6)
+    {
+        swipeReady = true;
+        swipeStart = fminf(v.y, stickOrigin.y);
+    }
+    if (swipe && swipeReady && stickDelta.y < -17 && swipeStart - v.y > 17)
+    {
+        fingers[JUMP_BUTTON].tapped = true;
+        swipeReady = false;
+    }
+}
+
 static bool touchEvent(int event, const EmscriptenTouchEvent *e, void *unused)
 {
     (void)unused;
     touch = true;
-    pointCount = 0;
     for (int i = 0; i < e->numTouches; i++)
     {
         EmscriptenTouchPoint p = e->touches[i];
-        bool ended = (event == EMSCRIPTEN_EVENT_TOUCHEND || event == EMSCRIPTEN_EVENT_TOUCHCANCEL) && p.isChanged;
+        if (!p.isChanged)
+            continue;
+        bool cancel = event == EMSCRIPTEN_EVENT_TOUCHCANCEL;
+        bool ended = event == EMSCRIPTEN_EVENT_TOUCHEND || cancel;
+        bool start = event == EMSCRIPTEN_EVENT_TOUCHSTART;
         Vector2 v = canvasPoint(p.targetX, p.targetY);
-        if (event == EMSCRIPTEN_EVENT_TOUCHSTART && p.isChanged && !dragging)
+        int control = -1;
+        if (start && (game.mode == PLAY || game.mode == PRACTICE))
+            control = controlAt(v);
+        else if (!start)
+            for (int j = 0; j < BUTTON_COUNT; j++)
+                if (fingers[j].held && fingers[j].id == p.identifier)
+                    control = j;
+        if (control >= 0)
+        {
+            Finger *finger = &fingers[control];
+            if (start && finger->held)
+                continue;
+            if (start)
+                *finger = (Finger){p.identifier, true, true};
+            if (cancel)
+                finger->tapped = false;
+            else if (control == STICK)
+                moveStick(v, start);
+            else if (control == FIRE_BUTTON)
+            {
+                if (start)
+                {
+                    fireStart = v;
+                    firePressedAt = GetTime();
+                }
+                fireDelta = (Vector2){v.x - fireStart.x, fireStart.y - v.y};
+            }
+            finger->held = !ended;
+            continue;
+        }
+        if (start && !dragging)
         {
             pointerId = p.identifier;
             pressAt = v;
             pending = true;
-            if (!firing && (game.mode == PLAY || game.mode == PRACTICE) && CheckCollisionPointRec(v, pad[5]))
-            {
-                fireStart = v;
-                fireId = p.identifier;
-                firePressedAt = GetTime();
-                firing = pendingFire = true;
-            }
         }
-        // A finger moving the fader must not take over a held movement pad or fire.
         if (p.identifier == pointerId)
         {
             pointerAt = v;
             pointerHeld = !ended;
-            if (dragging)
-                continue;
+            if (cancel)
+                pending = false;
         }
-        // The finger that started on FIRE owns its aim until it lifts, even
-        // if it crosses JUMP or the grenade while another finger is moving.
-        if (firing && p.identifier == fireId)
-        {
-            firing = !ended;
-            fireDelta = (Vector2){v.x - fireStart.x, fireStart.y - v.y};
-            continue;
-        }
-        if (!ended)
-            points[pointCount++] = v;
     }
     return true;
 }
@@ -140,25 +223,11 @@ void initInput(void)
     emscripten_set_mousemove_callback("#canvas", NULL, true, mouseEvent);
     emscripten_set_mouseup_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, NULL, true, mouseEvent);
 }
-static bool holding(Rectangle rect)
-{
-    for (int i = 0; i < pointCount; i++)
-        if (CheckCollisionPointRec(points[i], rect))
-            return true;
-    return clicked(rect);
-}
 #else
 void initInput(void) {}
 static Vector2 logical(Vector2 screen)
 {
     return (Vector2){screen.x * WIDTH / GetScreenWidth(), screen.y * HEIGHT / GetScreenHeight()};
-}
-static bool holding(Rectangle rect)
-{
-    for (int i = 0; i < GetTouchPointCount(); i++)
-        if (CheckCollisionPointRec(logical(GetTouchPosition(i)), rect))
-            return true;
-    return false;
 }
 #endif
 static bool volumeOpen(void) { return volumeUntil > 0 && volumeMode == game.mode; }
@@ -278,12 +347,39 @@ static void selectDisplay(DisplayMode mode)
 
 static void adjustSettings(const bool *key)
 {
-    if (clicked(bindings) || key[KEY_C])
+    if (touchSettings)
+    {
+        if (clicked(touchBack) || key[KEY_ESCAPE] || key[KEY_ENTER])
+            touchSettings = false;
+        else if (clicked(touchRows[0]))
+            compact = !compact;
+        else if (clicked(touchRows[1]))
+            opacity = opacity == 65 ? 90 : opacity == 90 ? 40 : 65;
+        else if (clicked(touchRows[2]))
+            autoFire = !autoFire;
+        else if (clicked(touchRows[3]))
+            assist = !assist;
+        else if (clicked(touchRows[4]))
+            floating = !floating;
+        else if (clicked(touchRows[5]))
+            swipe = !swipe;
+        else
+            return;
+        cue(BLIP);
+        return;
+    }
+    if (touch && clicked(touchOptions))
+    {
+        touchSettings = true;
+        cue(BLIP);
+        return;
+    }
+    if (clicked(controlsRect()) || key[KEY_C])
     {
         openControls();
         return;
     }
-    if (clicked(back) || key[KEY_ESCAPE] || key[KEY_ENTER] || key[KEY_V])
+    if (clicked(backRect()) || key[KEY_ESCAPE] || key[KEY_ENTER] || key[KEY_V])
     {
         showSettings(false);
         return;
@@ -350,22 +446,44 @@ static void selectMenu(const bool *key, bool mouseMoved)
 
 void handleInput(Input *input)
 {
-    static bool oldJump, oldBomb, blockClick;
+    static bool blockClick;
     Vector2 previous = cursor;
     bool choosingSalvo = false;
+    bool stick = false, jump = false, bomb = false;
 #ifdef PLATFORM_WEB
-    if (!IsWindowFocused())
+    bool rotate = EM_ASM_INT({
+        const pause = Module['pauseForRotation'];
+        Module['pauseForRotation'] = false;
+        return !!(pause || Module['portrait']);
+    });
+    if (rotate || !IsWindowFocused())
     {
-        pointCount = 0;
-        pointerHeld = firing = pendingLob = pendingFire = false;
+        pointerHeld = pending = pendingLob = dragging = false;
     }
-    bool lob = pendingLob, trigger = pendingFire || firing;
+    if (rotate || !IsWindowFocused() || !touch || (game.mode != PLAY && game.mode != PRACTICE))
+        memset(fingers, 0, sizeof(fingers));
+    if (rotate)
+    {
+        if (game.mode == PLAY || game.mode == PRACTICE)
+        {
+            game.beforePause = game.mode;
+            game.mode = PAUSE;
+        }
+        while (GetKeyPressed()) {}
+        return;
+    }
+    stick = fingers[STICK].held || fingers[STICK].tapped;
+    jump = fingers[JUMP_BUTTON].tapped;
+    bomb = fingers[BOMB_BUTTON].tapped;
+    Finger fire = fingers[FIRE_BUTTON];
+    bool lob = pendingLob, trigger = fire.tapped || fire.held;
     Vector2 target = lobAt;
     // Let an upward drag select a salvo before spending the first rocket.
     // A quick tap fires on release; holding still starts ordinary fire.
-    choosingSalvo = pendingFire && firing && game.gear == LAUNCHER && game.ammo >= 3 &&
+    choosingSalvo = fire.tapped && fire.held && game.gear == LAUNCHER && game.ammo >= 3 &&
                     GetTime() - firePressedAt < .15 && hypotf(fireDelta.x, fireDelta.y) <= 9;
-    pendingFire = choosingSalvo;
+    for (int i = 0; i < BUTTON_COUNT; i++)
+        fingers[i].tapped = i == FIRE_BUTTON && choosingSalvo;
     pendingLob = false;
     pressed = pending;
     pending = false;
@@ -516,21 +634,21 @@ void handleInput(Input *input)
         beginIntro(true);
         return;
     }
-    bool left = IsKeyDown(KEY_A) || IsKeyDown(KEY_LEFT) || (touch && holding(pad[0]));
-    bool right = IsKeyDown(KEY_D) || IsKeyDown(KEY_RIGHT) || (touch && holding(pad[1]));
+    int motion = stick ? stickDir() : 0;
+    bool left = IsKeyDown(KEY_A) || IsKeyDown(KEY_LEFT) || motion < 0;
+    bool right = IsKeyDown(KEY_D) || IsKeyDown(KEY_RIGHT) || motion > 0;
     input->dir = right - left;
     input->up = IsKeyDown(KEY_W) || IsKeyDown(KEY_UP);
-    input->duck = IsKeyDown(KEY_S) || IsKeyDown(KEY_DOWN) || (touch && holding(pad[2]));
-    bool jump = touch && holding(pad[4]), bomb = touch && holding(pad[3]);
-    input->jump = key[KEY_SPACE] || (jump && !oldJump);
+    input->duck = IsKeyDown(KEY_S) || IsKeyDown(KEY_DOWN) || (stick && stickDown());
+    input->jump = key[KEY_SPACE] || jump;
     input->lob = lob && !CheckCollisionPointRec(target, pauseButton) &&
                  !CheckCollisionPointRec(target, volumeOpen() ? volumeBar : audioButton) &&
                  !(game.mode == PRACTICE && CheckCollisionPointRec(target, skip));
     input->lobX = target.x;
-    input->bomb = input->lob || key[KEY_E] || (bomb && !oldBomb);
-    oldJump = jump;
-    oldBomb = bomb;
-    input->fire = key[KEY_J] || IsKeyDown(KEY_J) || (touch && !choosingSalvo && (trigger || holding(pad[5])));
+    input->bomb = input->lob || key[KEY_E] || bomb;
+    bool shooting = !choosingSalvo && (trigger || (autoFire && motion));
+    input->fire = key[KEY_J] || IsKeyDown(KEY_J) || shooting;
+    input->touchAssist = shooting && assist && game.mode == PLAY;
     if (touch && trigger && hypotf(fireDelta.x, fireDelta.y) > 9)
     {
         input->aimX = fireDelta.x;
@@ -619,7 +737,8 @@ static void panel(int x, int y, int w, int h)
 }
 static bool highlighted(Rectangle rect)
 {
-    return touch ? holding(rect) : CheckCollisionPointRec(cursor, rect);
+    return touch ? clicked(rect) || (pointerHeld && CheckCollisionPointRec(pointerAt, rect))
+                 : CheckCollisionPointRec(cursor, rect);
 }
 static void button(Rectangle rect, const char *name, bool focus)
 {
@@ -675,6 +794,23 @@ static void settingsPanel(void)
 {
     DrawRectangle(0, 0, WIDTH, HEIGHT, Fade(INK, .42f));
     panel(107, 3, 298, 277);
+    if (touchSettings)
+    {
+        label("TOUCH SETTINGS", 256, 10, 2, AMBER, true);
+        const char *names[] = {"CONTROL SIZE", "OPACITY", "AUTO FIRE", "AIM ASSIST", "JOYSTICK", "SWIPE TO JUMP"};
+        const char *values[] = {compact ? "SMALL" : "LARGE", TextFormat("%i%%", opacity),
+                                autoFire ? "ON" : "OFF", assist ? "ON" : "OFF",
+                                floating ? "FLOATING" : "FIXED", swipe ? "ON" : "OFF"};
+        for (int i = 0; i < 6; i++)
+        {
+            Rectangle r = touchRows[i];
+            plate(r, highlighted(r) ? VERMILION : IRON);
+            label(names[i], 139, r.y + 10, 1, CREAM, false);
+            label(values[i], 335, r.y + 10, 1, MINT, true);
+        }
+        button(touchBack, "BACK", true);
+        return;
+    }
     label("SETTINGS", 256, 10, 2, AMBER, true);
     label(touch ? "DISPLAY" : "DISPLAY F2", 122, 41, 1, CREAM, false);
     for (int i = 0; i < DISPLAY_COUNT; i++)
@@ -703,8 +839,10 @@ static void settingsPanel(void)
     for (int i = 0; i < HINT_MODES; i++)
         button(hintModes[i], names[i], settings.hints == (HintMode)i);
     label(help[settings.hints], 256, 220, 1, MINT, true);
-    button(bindings, touch ? "CONTROLS" : "CONTROLS  C", false);
-    button(back, touch ? "BACK" : "BACK  ESC", true);
+    button(controlsRect(), touch ? "CONTROLS" : "CONTROLS  C", false);
+    if (touch)
+        button(touchOptions, "TOUCH", false);
+    button(backRect(), touch ? "BACK" : "BACK  ESC", true);
 }
 static void bar(int x, int y, int w, float f)
 {
@@ -716,17 +854,17 @@ static void bar(int x, int y, int w, float f)
 static void controlsPanel(void)
 {
     static const char *rows[][3] = {
-        {"MOVE", "A D / LEFT RIGHT", "LEFT / RIGHT"},
+        {"MOVE", "A D / LEFT RIGHT", "LEFT STICK"},
         {"JUMP", "SPACE", "JUMP"},
-        {"CROUCH", "HOLD S / DOWN", "HOLD DUCK"},
+        {"CROUCH", "HOLD S / DOWN", "STICK DOWN"},
         {"AIM UP", "W / UP", "DRAG FIRE UP"},
         {"FIRE", "J / LEFT CLICK", "HOLD FIRE"},
         {"AIM AND FIRE", "HOLD LEFT CLICK", "DRAG FIRE"},
         {"GRENADE", "E / RIGHT CLICK", "BOMB"},
-        {"SLIDE KICK", "S + SPACE", "DUCK + JUMP"},
-        {"DROP THROUGH", "S + SPACE", "DUCK + JUMP"},
-        {"SHOOT DOWN", "S + J", "DUCK + FIRE"},
-        {"ROLL / DROP", "S + E", "DUCK + BOMB"},
+        {"SLIDE KICK", "S + SPACE", "DOWN + JUMP"},
+        {"DROP THROUGH", "S + SPACE", "DOWN + JUMP"},
+        {"SHOOT DOWN", "S + J", "DOWN + FIRE"},
+        {"ROLL / DROP", "S + E", "DOWN + BOMB"},
         {"KNIFE COMBO", "HOLD J UP CLOSE", "FIRE UP CLOSE"},
         {"PAUSE", "P / ESC", "PAUSE ICON"},
         {"REPAIR / LAUNCH", "E / ENTER", "TAP ACTION"}
@@ -742,7 +880,8 @@ static void controlsPanel(void)
         int x = i < 7 ? 23 : 263, y = 49 + 21 * (i % 7);
         plate((Rectangle){x + 107, y, 119, 20}, i == 2 ? VERMILION : IRON);
         label(rows[i][0], x, y + 5, 1, i == 2 ? AMBER : CREAM, false);
-        label(rows[i][showTouch ? 2 : 1], x + 166, y + 5, 1, i == 2 ? CREAM : MINT, true);
+        const char *binding = showTouch && i == 1 && swipe ? "JUMP / SWIPE UP" : rows[i][showTouch ? 2 : 1];
+        label(binding, x + 166, y + 5, 1, i == 2 ? CREAM : MINT, true);
     }
     DrawRectangle(23, 201, 466, 1, Fade(AMBER, .6f));
     drawMoveGuide();
@@ -797,16 +936,16 @@ static const struct
     const char *title, *keys, *mobile;
     int pads;
 } lessons[LESSON_COUNT] = {
-    [LEARN_MOVE] = {"REACH THE MARKER", "HOLD D / RIGHT", "HOLD RIGHT", RIGHT_PAD},
-    [LEARN_JUMP] = {"JUMP OVER THE CRATE", "HOLD RIGHT + TAP SPACE", "HOLD RIGHT + TAP JUMP", RIGHT_PAD | JUMP_PAD},
-    [LEARN_DUCK] = {"CROUCH UNDER FIRE", "HOLD S / DOWN", "HOLD DUCK", DUCK_PAD},
+    [LEARN_MOVE] = {"REACH THE MARKER", "HOLD D / RIGHT", "PUSH LEFT STICK RIGHT", RIGHT_PAD},
+    [LEARN_JUMP] = {"JUMP OVER THE CRATE", "HOLD RIGHT + TAP SPACE", "STICK RIGHT + TAP JUMP", RIGHT_PAD | JUMP_PAD},
+    [LEARN_DUCK] = {"CROUCH UNDER FIRE", "HOLD S / DOWN", "HOLD STICK DOWN", DUCK_PAD},
     [LEARN_FIRE] = {"SHOOT THE CRATE", "HOLD J / LEFT CLICK", "HOLD FIRE", FIRE_PAD},
     [LEARN_AIM] = {"AIM AT THE DRONE", "HOLD W + J / CLICK DRONE", "DRAG FIRE UP", FIRE_PAD},
     [LEARN_BOMB] = {"GRENADE THE BUNKER", "E / RIGHT CLICK BUNKER", "TAP BOMB", BOMB_PAD},
-    [LEARN_SLIDE] = {"SLIDE KICK THE GUARD", "HOLD S + TAP SPACE", "HOLD DUCK + TAP JUMP", DUCK_PAD | JUMP_PAD},
+    [LEARN_SLIDE] = {"SLIDE KICK THE GUARD", "HOLD S + TAP SPACE", "STICK DOWN + TAP JUMP", DUCK_PAD | JUMP_PAD},
     [LEARN_CLIMB] = {"JUMP ONTO THE DECK", "TAP SPACE", "TAP JUMP", JUMP_PAD},
-    [LEARN_DROP] = {"DROP THROUGH THE DECK", "HOLD S + TAP SPACE", "HOLD DUCK + TAP JUMP", DUCK_PAD | JUMP_PAD},
-    [LEARN_COLLECT] = {"COLLECT THE POWER CELL", "HOLD D / RIGHT", "HOLD RIGHT", RIGHT_PAD}
+    [LEARN_DROP] = {"DROP THROUGH THE DECK", "HOLD S + TAP SPACE", "STICK DOWN + TAP JUMP", DUCK_PAD | JUMP_PAD},
+    [LEARN_COLLECT] = {"COLLECT THE POWER CELL", "HOLD D / RIGHT", "PUSH LEFT STICK RIGHT", RIGHT_PAD}
 };
 
 static void practice(void)
@@ -825,6 +964,8 @@ static void practice(void)
     }
     label(lessons[n].title, 256, 60, 2, done ? MINT : AMBER, true);
     const char *tip = touch ? lessons[n].mobile : lessons[n].keys;
+    if (touch && n == LEARN_JUMP && swipe)
+        tip = "STICK RIGHT + TAP JUMP OR SWIPE UP ON STICK";
     int w = textWidth(tip, 1) + 32;
     plate((Rectangle){256 - w / 2, 83, w, 24}, done ? IRON : VERMILION);
     label(tip, 256, 90, 1, done ? MINT : CREAM, true);
@@ -889,7 +1030,7 @@ static int promptY(int width)
 {
     bool below = game.crossing.wave || game.crossing.go || game.hero.onDeck ||
                  game.hint == WINDOW_HINT || game.hint == CARGO_HINT;
-    return below && (!touch || width <= 226) ? 248 : 62;
+    return below && (!touch || (width <= 205 && !(floating && fingers[STICK].held))) ? 248 : 62;
 }
 
 static void fieldPrompt(void)
@@ -898,26 +1039,26 @@ static void fieldPrompt(void)
     const char *key = "", *action = "";
     switch (game.hint)
     {
-    case RUN_HINT: key = touch ? "RIGHT" : "D"; action = "MOVE OUT"; break;
+    case RUN_HINT: key = touch ? "STICK RIGHT" : "D"; action = "MOVE OUT"; break;
     case FIRE_HINT: key = touch ? "FIRE" : "J / CLICK"; action = "BREAK THE CRATE"; break;
     case GRENADE_HINT:
-        key = grenade ? (touch ? "TAP BOMB" : "E / RIGHT CLICK") : (touch ? "DUCK + FIRE" : "S + J");
+        key = grenade ? (touch ? "TAP BOMB" : "E / RIGHT CLICK") : (touch ? "DOWN + FIRE" : "S + J");
         action = grenade ? "LOB A GRENADE" : "SHOOT THE LOW VENT";
         break;
-    case ROLL_HINT: key = touch ? "DUCK + BOMB" : "S + E"; action = "ROLL A GRENADE"; break;
-    case FLAME_HINT: key = touch ? "DUCK + FIRE" : "S + J"; action = "BURN THE FLOOR"; break;
+    case ROLL_HINT: key = touch ? "DOWN + BOMB" : "S + E"; action = "ROLL A GRENADE"; break;
+    case FLAME_HINT: key = touch ? "DOWN + FIRE" : "S + J"; action = "BURN THE FLOOR"; break;
     case ROCKET_HINT: key = touch ? "DRAG FIRE UP" : "W + J / AIM UP"; action = "3 GUIDED ROCKETS"; break;
     case JUMP_HINT: key = touch ? "JUMP" : "SPACE"; action = "CLEAR THE SHOCKWAVE"; break;
     case CATWALK_HINT: key = touch ? "JUMP" : "SPACE"; action = "TAKE THE HIGH ROUTE"; break;
-    case DROP_HINT: key = touch ? "DUCK + JUMP" : "S + SPACE"; action = "DROP THROUGH"; break;
-    case PLUNGE_HINT: key = touch ? "DUCK + FIRE" : "S + J"; action = "SHOOT DOWN"; break;
+    case DROP_HINT: key = touch ? "DOWN + JUMP" : "S + SPACE"; action = "DROP THROUGH"; break;
+    case PLUNGE_HINT: key = touch ? "DOWN + FIRE" : "S + J"; action = "SHOOT DOWN"; break;
     case WINDOW_HINT: key = touch ? "DRAG FIRE UP" : "W + J / AIM"; action = "HIT THE GUNNER"; break;
     case CARGO_HINT: key = touch ? "DRAG FIRE UP" : "W + J / AIM"; action = "DROP THE CHARGE"; break;
     case SURGE_HINT: key = touch ? "JUMP" : "SPACE"; action = "GET ABOVE THE WATER"; break;
     case AIM_HINT: key = touch ? "DRAG FIRE UP" : "W + J / AIM"; action = "HIT THE DRONE"; break;
-    case DUCK_HINT: key = touch ? "HOLD DUCK" : "HOLD S / DOWN"; action = "CROUCH UNDER FIRE"; break;
-    case DIVE_HINT: key = touch ? "DUCK" : "S"; action = "DUCK UNDER THE RAIDER"; break;
-    case CHARGE_HINT: key = touch ? "DUCK + FIRE" : "S + J"; action = "SHOOT THE CHARGE"; break;
+    case DUCK_HINT: key = touch ? "STICK DOWN" : "HOLD S / DOWN"; action = "CROUCH UNDER FIRE"; break;
+    case DIVE_HINT: key = touch ? "STICK DOWN" : "S"; action = "DUCK UNDER THE RAIDER"; break;
+    case CHARGE_HINT: key = touch ? "DOWN + FIRE" : "S + J"; action = "SHOOT THE CHARGE"; break;
     case LOW_HINT:
         key = touch ? "JUMP" : "SPACE";
         action = game.hero.duck ? "STAND AND JUMP" : "JUMP THE LOW BURST";
@@ -1096,6 +1237,60 @@ static void dock(void)
                true);
     }
 }
+static void touchPad(Vector2 at, float r, bool held, bool focus, Color accent)
+{
+    float alpha = opacity / 100.f;
+    DrawCircleV(at, r - 2, Fade(held ? (Color){182, 63, 24, 255} : INK, alpha));
+    DrawRing(at, r - 2, r, 0, 360, 48, Fade(held ? CREAM : focus ? AMBER : accent, focus || held ? 1 : alpha));
+    if (focus)
+        DrawRing(at, r + 2, r + 4, 0, 360, 48, Fade(AMBER, .7f + .3f * sinf(7 * game.scene)));
+}
+
+static void drawTouch(int focus)
+{
+    bool active = fingers[STICK].held;
+    Vector2 base = active ? stickOrigin : centers[STICK];
+    float r = radius(STICK);
+    touchPad(base, r, false, focus & (RIGHT_PAD | DUCK_PAD), active ? MINT : CREAM);
+    int x = base.x, y = base.y, d = r - 6;
+    label("<", x - d + 2, y - 5, 1, CREAM, true);
+    label(">", x + d - 2, y - 5, 1, focus & RIGHT_PAD ? AMBER : CREAM, true);
+    DrawTriangle((Vector2){x - 6, y + d - 7}, (Vector2){x, y + d}, (Vector2){x + 6, y + d - 7},
+                 focus & DUCK_PAD ? AMBER : CREAM);
+    if (swipe)
+        DrawTriangle((Vector2){x, y - d}, (Vector2){x - 6, y - d + 7}, (Vector2){x + 6, y - d + 7}, CREAM);
+    Vector2 knob = base;
+    if (active)
+    {
+        float scale = (r - 10) / fmaxf(r - 10, hypotf(stickDelta.x, stickDelta.y));
+        knob.x += stickDelta.x * scale;
+        knob.y += stickDelta.y * scale;
+    }
+    DrawCircleV(knob, r * .42f, Fade(active ? MINT : CREAM, opacity / 100.f));
+    DrawRing(knob, r * .42f - 2, r * .42f, 0, 360, 32, active ? MINT : CREAM);
+
+    const int flags[] = {0, BOMB_PAD, JUMP_PAD, FIRE_PAD};
+    const char *names[] = {"", "BOMB", "JUMP", "FIRE"};
+    for (int i = BOMB_BUTTON; i < BUTTON_COUNT; i++)
+    {
+        Vector2 a = centers[i];
+        bool held = fingers[i].held || (i == FIRE_BUTTON && autoFire && active && stickDir());
+        touchPad(a, radius(i), held, focus & flags[i], i == FIRE_BUTTON ? AMBER : CREAM);
+        bool icon = i == BOMB_BUTTON && !compact;
+        if (icon)
+            grenadeIcon(a.x - 10, a.y - 15);
+        label(names[i], a.x, a.y + (icon ? 3 : -5), 1, i == BOMB_BUTTON && !game.bombs ? GRAY : CREAM, true);
+    }
+    if (fingers[FIRE_BUTTON].held && hypotf(fireDelta.x, fireDelta.y) > 9)
+    {
+        Vector2 a = centers[FIRE_BUTTON];
+        float len = radius(FIRE_BUTTON) / hypotf(fireDelta.x, fireDelta.y);
+        Vector2 b = {a.x + fireDelta.x * len, a.y - fireDelta.y * len};
+        DrawCircleV(b, 5, INK);
+        DrawCircleV(b, 3, MINT);
+    }
+}
+
 void drawUI(void)
 {
     if (controlsOpen)
@@ -1143,28 +1338,9 @@ void drawUI(void)
         iconButton(pauseButton, PAUSE_BARS);
         if (touch)
         {
-            const char *keys[] = {"LEFT", "RIGHT", "DUCK", "BOMB", "JUMP", "FIRE"};
             int focus = mode == PRACTICE ? (game.success > 0 ? 0 : lessons[game.lesson].pads)
                                          : promptPads();
-            for (int i = 0; i < 6; i++)
-            {
-                if (i == 3)
-                {
-                    plate(pad[i], (focus & BOMB_PAD) || highlighted(pad[i]) ? VERMILION : IRON);
-                    grenadeIcon(pad[i].x + 10, pad[i].y + 4);
-                    label("BOMB", pad[i].x + 20, pad[i].y + 23, 1, game.bombs ? CREAM : GRAY, true);
-                }
-                else
-                    button(pad[i], keys[i], (focus & (1 << i)) || (i == 5 && firing));
-            }
-            if (firing && hypotf(fireDelta.x, fireDelta.y) > 9)
-            {
-                Vector2 a = {485, 264};
-                float len = 25 / hypotf(fireDelta.x, fireDelta.y);
-                Vector2 b = {a.x + fireDelta.x * len, a.y - fireDelta.y * len};
-                DrawCircleV(b, 5, INK);
-                DrawCircleV(b, 3, MINT);
-            }
+            drawTouch(focus);
         }
     }
     break;
@@ -1179,12 +1355,12 @@ void drawUI(void)
         button(resume, touch ? "RESUME" : "RESUME P", true);
         button(pauseOptions, touch ? "SETTINGS" : "SETTINGS V", false);
         button(pauseKeys, touch ? "CONTROLS" : "CONTROLS C", false);
-        label(touch ? "HOLD DUCK TO CROUCH" : "HOLD S OR DOWN TO CROUCH", 256, 241, 1, CREAM, true);
+        label(touch ? "HOLD STICK DOWN TO CROUCH" : "HOLD S OR DOWN TO CROUCH", 256, 241, 1, CREAM, true);
         if (game.hero.onDeck)
-            label(touch ? "DUCK + JUMP   DROP THROUGH     DUCK + FIRE   SHOOT DOWN"
+            label(touch ? "DOWN + JUMP   DROP THROUGH     DOWN + FIRE   SHOOT DOWN"
                         : "DOWN + SPACE   DROP THROUGH     DOWN + J   SHOOT DOWN", 256, 220, 1, MINT, true);
         else
-            label(touch ? "DUCK + JUMP   SLIDE     DUCK + BOMB   ROLL OR DROP"
+            label(touch ? "DOWN + JUMP   SLIDE     DOWN + BOMB   ROLL OR DROP"
                         : "DOWN + SPACE   SLIDE     DOWN + E   ROLL OR DROP", 256, 220, 1, MINT, true);
         break;
     case LOST:

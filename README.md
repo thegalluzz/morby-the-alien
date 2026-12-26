@@ -41,7 +41,7 @@ Run `make check` on Windows to test the tutorial, hints, all four missions, catw
 
 ## How to play
 
-Press **Enter** on **New Game** to start Floodgate, or **T** to practice ten moves at your own pace. In lesson 3, hold **S**, **↓** or **Duck** until a shot passes overhead. Training shots are harmless. Press **M** or tap **Skip** to start the campaign at any time.
+Press **Enter** on **New Game** to start Floodgate, or **T** to practice ten moves at your own pace. In lesson 3, hold **S**, **↓** or pull the stick down until a shot passes overhead. Training shots are harmless. Press **M** or tap **Skip** to start the campaign at any time.
 
 Open [Controls](docs/controls.png) with **C** from the main menu, Settings or pause screen. Switch between **Keyboard + Mouse** and **Touch** with **←/→**.
 
@@ -57,9 +57,19 @@ Open [Controls](docs/controls.png) with **C** from the main menu, Settings or pa
 | Roll a grenade or drop it from above | Hold **S** and tap **E** |
 | Pause or resume | **P** or **Esc** |
 
-On touchscreens, drag **Fire** to aim and tap **Bomb** to throw. Hold **Duck** and tap **Jump** to slide or drop through a catwalk, or **Bomb** to roll or drop a grenade.
+### Phones
 
-Jump onto amber-edged platforms in every mission. Hold **S** or **Duck** while firing to shoot down. At a shutter, check the objective under the timer.
+Turn the phone sideways to play. **Play fullscreen** on the website requests landscape where the browser allows it. If the rotation prompt stays up, turn off portrait lock and rotate manually. Returning to portrait pauses gameplay; tap **Resume** after rotating back.
+
+- Push the left stick sideways to run, down to crouch or diagonally down to crouch-walk. Swipe up on the stick to jump while firing, or tap **Jump**.
+- Hold **Fire** to shoot and drag to aim, including straight up for guided rockets. Tap **Bomb** to throw a grenade.
+- Hold the stick down and tap **Jump** to slide or drop through a catwalk. Hold down and tap **Bomb** to roll or drop a grenade.
+
+**Settings → Touch** changes control size, opacity, automatic fire while moving, extra aim assistance, fixed or floating stick and swipe jumping. A floating stick starts where you touch the lower left. Defaults are large, 65% opacity, auto-fire off, aim assistance on, fixed stick and swipe jumping on. Settings reset on reload.
+
+### Mission tips
+
+Jump onto amber-edged platforms in every mission. Hold **S** or pull the stick down while firing to shoot down. At a shutter, check the objective under the timer.
 
 - **Floodgate:** Crouch under the first bunker’s burst. Save Vulcan ammo for the bridge transport. Ride the lifts over the water and attack [the Dredger](docs/dredger.png) from above.
 - **Starbase:** Watch both sides of the [cargo lift](docs/cargo-lift.png). Destroy both coolant relays, then escape to the pod after beating the Jailor.

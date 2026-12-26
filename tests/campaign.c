@@ -947,6 +947,21 @@ static void checkHeavyWeapons(void)
     for (int i = 0; i < 3; i++)
         assert(game.shots[i].live && game.shots[i].target == -1 && game.shots[i].vx > 0);
 
+    // Only the extra touch assist lifts a level shot toward a drone. A closer
+    // supply crate still wins, and aiming level must not spend a salvo.
+    startStage(FLOODGATE, 0);
+    pack[0] = (Enemy){.type = DRONE, .x = game.hero.x + 145, .y = 63, .hp = 3};
+    armPilot((Input){.fire = true}, step);
+    assert(game.hero.aim == 0);
+    game.gear = LAUNCHER;
+    game.ammo = 9;
+    game.hero.fire = 0;
+    armPilot((Input){.fire = true, .touchAssist = true}, step);
+    assert(game.hero.aim > .14f && game.ammo == 8 && !liveShots(SEEKER));
+    game.crates[0] = (Crate){game.hero.x + 75, 3};
+    armPilot((Input){.fire = true, .touchAssist = true}, step);
+    assert(game.hero.aim == 0);
+
     // Aim assist may lower the muzzle to a distant drone. The gesture still
     // chooses the three-rocket attack.
     startStage(FLOODGATE, 0);

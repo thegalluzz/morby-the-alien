@@ -1444,7 +1444,8 @@ static void effects(void)
         {
             Part c = game.parts[i];
             if (c.dropped && !c.taken)
-                label(partNames[i], c.x - cam, 196 - c.y, 1, MINT, true);
+                // Leave room for the grenade button at the right edge.
+                label(partNames[i], c.x - cam, touch && c.x - cam > 418 && c.y < 60 ? 130 : 196 - c.y, 1, MINT, true);
         }
         for (int i = 0; i < mission()->count; i++)
         {

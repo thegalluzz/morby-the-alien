@@ -6,14 +6,39 @@
   <title>Cosmic Bounty</title>
   <link rel="icon" href="data:,">
   <style>
-    body { margin:0; height:100dvh; display:grid; place-items:center; background:#0b0e0d; overflow:hidden }
-    canvas { width:min(100vw,177.778dvh); height:auto; touch-action:none; outline:none; cursor:crosshair }
+    body {
+      --width:calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right));
+      --height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+      margin:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+      height:var(--height); display:grid; place-items:center; background:#0b0e0d; overflow:hidden;
+    }
+    canvas {
+      width:min(var(--width), calc(var(--height) * 16 / 9)); height:auto;
+      touch-action:none; outline:none; cursor:crosshair; -webkit-touch-callout:none; user-select:none;
+    }
     output { position:absolute; color:white; background:#0b0e0d; font:1rem system-ui; padding:1rem; text-align:center }
+    #rotate {
+      position:fixed; inset:0; text-align:center; color:#fff4c9; font:14px/1.5 system-ui;
+      background:repeating-linear-gradient(#121511 0 2px,#161b18 2px 4px);
+    }
+    #rotate:not([hidden]) { display:grid; place-content:center; justify-items:center; gap:8px }
+    #rotate strong { color:#ffbb33; font:900 clamp(16px,5vw,25px) monospace; letter-spacing:.04em }
+    #rotate svg { width:52px; color:#89ffe0 }
+    #rotate button { border:0; background:#ffbb33; padding:12px 18px; font:bold 15px system-ui; color:#121511 }
   </style>
 </head>
 <body>
   <canvas id="canvas" tabindex="0" aria-label="Cosmic Bounty" oncontextmenu="return false"></canvas>
   <output>Loading Cosmic Bounty…</output>
+  <div id="rotate" hidden role="status">
+    <svg viewBox="0 0 52 46" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true">
+      <path d="M12 19V5h9M29 5a14 14 0 0 1 14 14m-6-6 6 6 6-6"/>
+      <rect x="3" y="24" width="38" height="19" rx="3"/><path d="M35 30v7"/>
+    </svg>
+    <strong>ROTATE YOUR DEVICE</strong>
+    Turn your phone sideways to play Cosmic Bounty.
+    <button hidden>Play fullscreen</button>
+  </div>
   <script>
     const message = document.querySelector('output');
     function loadFailed() {
@@ -31,6 +56,33 @@
         window.removeEventListener('unhandledrejection', loadFailed);
       }
     };
+    const portrait = matchMedia('(pointer: coarse) and (orientation: portrait)');
+    const rotate = document.getElementById('rotate');
+    const fullscreen = rotate.querySelector('button');
+    let parentPortrait = false;
+    function checkOrientation() {
+      const blocked = parentPortrait || portrait.matches;
+      Module.portrait = blocked;
+      if (blocked) Module.pauseForRotation = true;
+      rotate.hidden = !blocked;
+      Module.canvas.inert = blocked;
+      fullscreen.hidden = parent !== window || !document.fullscreenEnabled || !!document.fullscreenElement;
+    }
+    portrait.addEventListener('change', checkOrientation);
+    // The inline iframe stays 16:9 even when the phone is upright.
+    window.addEventListener('message', event => {
+      if (parent === window || event.source !== parent || event.data?.type !== 'game-orientation') return;
+      parentPortrait = event.data.portrait === true;
+      checkOrientation();
+    });
+    fullscreen.addEventListener('click', async () => {
+      try {
+        await document.documentElement.requestFullscreen();
+        await screen.orientation?.lock?.('landscape');
+      } catch { /* The rotation prompt remains available. */ }
+    });
+    document.addEventListener('fullscreenchange', checkOrientation);
+    checkOrientation();
     window.addEventListener('keydown', event => {
       // Let the browser move focus out of the game before GLFW can consume Tab.
       if (event.key === 'Tab') event.stopImmediatePropagation();

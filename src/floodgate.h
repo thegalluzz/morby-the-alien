@@ -327,7 +327,7 @@ typedef struct
 typedef struct
 {
     int dir;
-    bool up, duck, jump, fire, bomb, mouse, lob;
+    bool up, duck, jump, fire, bomb, mouse, lob, touchAssist;
     float aimX, aimY, lobX;
     Vector2 cursor;
 } Input;
