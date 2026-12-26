@@ -2,8 +2,6 @@
 #include "sluice.h"
 
 Game game;
-static Game arena;
-static bool arenaSaved;
 const char *partNames[3] = {"POWER CELL", "GUIDANCE GYRO", "DRIVE CORE"};
 
 void tell(const char *msg)
@@ -47,7 +45,6 @@ int enemyHP(EnemyKind type)
 
 static void resetStage(Stage stage, int score, Mode mode)
 {
-    arenaSaved = false;
     // Keep demonstrated moves through deployment, mission changes and retries.
     bool deploy = mode == INTRO && (game.mode == PRACTICE || game.mode == TRAINED);
     bool resume = mode == PLAY && (game.mode == INTRO || game.mode == LOST || game.mode == CLEARED);
@@ -118,17 +115,7 @@ void beginIntro(bool deploy)
 }
 void startStage(Stage stage, int score) { resetStage(stage, score, PLAY); }
 
-bool canRetryBoss(void) { return game.mode == LOST && arenaSaved; }
-
-void retryBoss(void)
-{
-    if (canRetryBoss())
-    {
-        arena.learned |= game.learned;
-        game = arena;
-        cue(BLIP);
-    }
-}
+void retryMission(void) { startStage(game.stage, game.entryScore); }
 
 float objective(void)
 {
@@ -416,7 +403,7 @@ static void highBeam(Enemy *e)
 }
 
 // Each follow-up has a fixed target and timing. Store it with the fight so
-// pause, checkpoint restore and phase changes don't leave a second attack armed.
+// pauses and phase changes don't leave a second attack armed.
 static void followUp(Enemy *e, float dt)
 {
     FollowUp *f = &game.follow;
@@ -1103,14 +1090,6 @@ void tick(Input in, float dt)
     float pan = (target - game.cam) * fminf(1, dt * 8);
     // Ease back into the chase after a battle at the right edge.
     game.cam += game.crossing.go > 0 ? limit(pan, -260 * dt, 280 * dt) : pan;
-    // Keep the first approach, just before the last supply crate. Replaying a
-    // fight restores the same clock, score, ammo and pickups on every attempt.
-    if (!arenaSaved && boss()->home - game.cam < WIDTH + 70 && boss()->hp == mission()->bossHP &&
-        (game.stage != FLOODGATE || collected() == 2) && (game.stage != STARBASE || game.relays == 2))
-    {
-        arena = game;
-        arenaSaved = true;
-    }
     if (game.hero.x >= mission()->exitX - 48 && boss()->hp <= 0 &&
         (game.stage != FLOODGATE || collected() == 3))
     {

@@ -37,7 +37,7 @@ make windows
 .\builds\windows\game.exe
 ```
 
-Run `make check` on Windows to test the tutorial, hints, all four missions, catwalks, shutter battles, combat moves, pickups and boss retries.
+Run `make check` on Windows to test the tutorial, hints, all four missions, catwalks, shutter battles, combat moves, pickups and mission retries.
 
 ## How to play
 
@@ -87,7 +87,7 @@ Shoot **W** crates for weapons or **+** crates for armor and grenades. Walk over
 
 At the Floodgate wreck, press **E** to repair the ship and **E** again to launch. **Enter** skips a [cutscene](docs/cinematics.jpg) or continues after a mission. **R** replays the scene from the results screen or the intro from the main menu.
 
-After a defeat, **Enter** restarts the mission with the score you had when it began. When **Retry Boss** is available, press **B** to restore the time, score, armor and ammo you had on your first approach.
+If you die or run out of time, even during a boss fight, press **Enter** or tap **Retry Mission** to restart the current mission from the beginning. You keep the score you had when you entered the mission.
 
 ## Settings
 

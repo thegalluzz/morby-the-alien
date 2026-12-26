@@ -228,7 +228,7 @@ static void checkHints(void)
     tick((Input){.duck = true}, step);
     assert(!game.hint && (game.learned & HINT_BIT(DUCK_HINT)));
     enter(LOST);
-    startStage(FLOODGATE, 0);
+    retryMission();
     game.notice = 0;
     game.foes[0].type = RIFLEMAN;
     fieldHints();
@@ -619,8 +619,6 @@ static void checkDredger(void)
     tick((Input){0}, step);
     assert(game.parts[1].dropped && !game.parts[2].dropped && !game.crossing.lift);
     assert(liveShots(SURGE) == 1 && boss()->type == WARDEN && boss()->hp == 176);
-    enter(LOST);
-    assert(!canRetryBoss());
 }
 
 static void checkRoutes(void)
@@ -762,8 +760,6 @@ static void checkHangar(void)
     tick((Input){0}, step);
     assert(game.crossing.lift && game.relays == 2 && game.remaining > 15);
     assert(liveShots(SHOCK) == 1);
-    enter(LOST);
-    assert(!canRetryBoss());
 }
 
 static void checkCloseCombat(void)
@@ -1314,7 +1310,6 @@ static void checkBalance(Stage stage)
     while (game.mode == PLAY)
         tick((Input){.dir = 1, .fire = true}, step);
     assert(game.mode == LOST && boss()->hp == mission()->bossHP && game.remaining > 0);
-    assert(!canRetryBoss());
     // An empty grenade belt and missing weapon drops must never soft-lock a stage.
     startStage(stage, 0);
     game.bombs = 0;
@@ -1326,43 +1321,30 @@ static void checkBalance(Stage stage)
     assert(game.mode != LOST && boss()->hp <= 0 && game.gear == STANDARD);
 }
 
-static void checkArenaRetry(void)
+static void checkMissionRetry(Stage stage, bool timeout)
 {
-    startStage(FLOODGATE, 0);
+    int score = 3200 * stage;
+    startStage(stage, score);
     while (game.mode == PLAY && boss()->hp == mission()->bossHP)
         tick(fight(true), step);
-    assert(game.mode == PLAY && collected() == 2 && !nextGate());
+    assert(game.mode == PLAY && !nextGate() && game.score > score);
+    if (stage == FLOODGATE)
+        assert(collected() == 2);
+    if (stage == STARBASE)
+        assert(game.relays == 2);
+    if (timeout)
+        game.remaining = step;
     while (game.mode == PLAY)
         tick((Input){0}, step);
-    assert(canRetryBoss());
-    retryBoss();
-    assert(game.mode == PLAY && game.crossing.gate == GATE_COUNT && !game.crossing.wave);
-    assert(game.parts[0].taken && game.parts[1].taken && !game.parts[2].dropped);
-    assert(boss()->hp == 176 && mission()->seconds == 255);
-
-    startStage(STARBASE, 3200);
-    while (game.mode == PLAY && boss()->hp == mission()->bossHP)
-        tick(fight(true), step);
-    assert(game.mode == PLAY && game.relays == 2);
-    float time = game.remaining;
-    while (game.mode == PLAY)
-        tick((Input){0}, step);
-    assert(canRetryBoss());
-    retryBoss();
-    assert(game.mode == PLAY && game.remaining > time && game.score > game.entryScore);
-    assert(game.relays == 2 && boss()->hp == mission()->bossHP);
-    assert(!game.follow.left && !liveShots(SWEEP_BEAM));
-    int score = game.score, bombs = game.bombs;
-    time = game.remaining;
-    tick((Input){.bomb = true}, step);
-    assert(game.bombs == bombs - 1);
-    while (game.mode == PLAY)
-        tick((Input){0}, step);
-    retryBoss();
-    assert(game.mode == PLAY && game.bombs == bombs && game.score == score && game.remaining == time);
-    startStage(game.stage, game.entryScore);
-    enter(LOST);
-    assert(!canRetryBoss() && game.score == 3200 && game.relays == 0);
+    assert(game.mode == LOST && (timeout ? game.remaining == 0 : game.hero.hp <= 0 && game.remaining > 0));
+    retryMission();
+    assert(game.mode == PLAY && game.stage == stage && game.score == score && game.entryScore == score);
+    assert(game.hero.x == 112 && game.cam == 0 && game.remaining == mission()->seconds);
+    assert(game.hero.hp == ARMOR && game.bombs == 3 && game.gear == STANDARD && !game.plating);
+    assert(!game.crossing.gate && !game.crossing.wave && !collected() && !game.relays);
+    assert(boss()->hp == mission()->bossHP && !game.follow.left);
+    for (int i = 0; i < SHOTS; i++)
+        assert(!game.shots[i].live);
 }
 
 static void runStage(Stage stage, int score)
@@ -1434,7 +1416,7 @@ int main(void)
     game.remaining = step;
     simulate((Input){0});
     assert(game.mode == LOST);
-    startStage(game.stage, game.entryScore);
+    retryMission();
     assert(game.stage == STARBASE && game.score == 3200 && game.relays == 0);
     settings.muted = true;
     checkHints();
@@ -1453,9 +1435,12 @@ int main(void)
     checkSpecialists();
     checkHeavyWeapons();
     checkBossAttacks();
-    checkArenaRetry();
     for (int i = 0; i < STAGES; i++)
+    {
+        checkMissionRetry(i, false);
+        checkMissionRetry(i, true);
         checkBalance(i);
+    }
     settings.muted = false;
     int total = 0;
     for (int i = 0; i < STAGES; i++)
